@@ -9,6 +9,7 @@ import {
   fillStudyDatetimeScroll,
   fillStudyDatetimeWithoutDuration,
   setStudyDurationFromPicker,
+  switchToAnalogStudyTimeInput,
   switchToScrollStudyTimeInput,
   SEED_ADMIN,
 } from "./helpers";
@@ -245,47 +246,61 @@ test("学習記録を投稿できる", async ({ page }) => {
   await expect(datetimeOnlyCard.getByText("9:30")).toBeVisible();
   await expect(datetimeOnlyCard.getByText("～")).toHaveCount(0);
   await expect(datetimeOnlyCard.getByText(/^\d+分$/)).toHaveCount(0);
-});
 
-test("スクロール入力で未来日警告と日付跨ぎの翌表示", async ({ page }) => {
-  await loginAsAdmin(page);
-  await switchToScrollStudyTimeInput(page);
-  await page.getByRole("button", { name: "ホームに戻る" }).click();
-  await expect(
-    page.getByRole("heading", { name: "📚 学習記録シェア" }),
-  ).toBeVisible();
+  try {
+    await switchToScrollStudyTimeInput(page);
+    await page.getByRole("button", { name: "ホームに戻る" }).click();
+    await expect(
+      page.getByRole("heading", { name: "📚 学習記録シェア" }),
+    ).toBeVisible();
 
-  await openPostModal(page);
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowLocal = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}T10:00`;
-  await openStudyDatetimeDialog(page, "学習記録を投稿");
-  const datetimeDialog = page.getByRole("dialog", { name: "学習日時を設定" });
-  await datetimeDialog.getByText("時刻を設定する", { exact: true }).click();
-  await fillStudyDatetimeScroll(page, "post", tomorrowLocal);
-  await expect(datetimeDialog.getByText(FUTURE_STUDY_DATETIME_WARNING)).toBeVisible();
-  await datetimeDialog.getByRole("button", { name: "OK" }).click();
-  await expect(
-    page.getByText(FUTURE_STUDY_DATETIME_WARNING).first(),
-  ).toBeVisible();
+    await openPostModal(page);
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowLocal = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}T10:00`;
+    await openStudyDatetimeDialog(page, "学習記録を投稿");
+    const scrollDatetimeDialog = page.getByRole("dialog", {
+      name: "学習日時を設定",
+    });
+    await scrollDatetimeDialog
+      .getByText("時刻を設定する", { exact: true })
+      .click();
+    await fillStudyDatetimeScroll(page, "post", tomorrowLocal);
+    await expect(
+      scrollDatetimeDialog.getByText(FUTURE_STUDY_DATETIME_WARNING),
+    ).toBeVisible();
+    await scrollDatetimeDialog.getByRole("button", { name: "OK" }).click();
+    await expect(
+      page.getByText(FUTURE_STUDY_DATETIME_WARNING).first(),
+    ).toBeVisible();
 
-  const overnightTitle = `e2e-scroll-overnight-${Date.now()}`;
-  await page.locator("#post-title").fill(overnightTitle);
-  await openStudyDatetimeDialog(page, "学習記録を投稿");
-  await datetimeDialog.getByText("時間帯を設定する", { exact: true }).click();
-  await fillStudyDatetimeScroll(page, "post", "2026-12-28T23:00", "01:30");
-  await datetimeDialog.getByRole("button", { name: "OK" }).click();
+    const overnightTitle = `e2e-scroll-overnight-${Date.now()}`;
+    await page.locator("#post-title").fill(overnightTitle);
+    await openStudyDatetimeDialog(page, "学習記録を投稿");
+    await scrollDatetimeDialog
+      .getByText("時間帯を設定する", { exact: true })
+      .click();
+    await fillStudyDatetimeScroll(
+      page,
+      "post",
+      "2026-12-28T23:00",
+      "01:30",
+    );
+    await scrollDatetimeDialog.getByRole("button", { name: "OK" }).click();
 
-  const postPromise = page.waitForResponse(
-    (response) =>
-      response.url().includes("/records") &&
-      response.request().method() === "POST",
-  );
-  await page.getByRole("button", { name: "投稿する" }).click();
-  expect((await postPromise).ok()).toBeTruthy();
+    const scrollPostPromise = page.waitForResponse(
+      (response) =>
+        response.url().includes("/records") &&
+        response.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "投稿する" }).click();
+    expect((await scrollPostPromise).ok()).toBeTruthy();
 
-  const card = page.locator("li").filter({ hasText: overnightTitle });
-  await expect(card.getByText("23:00-翌1:30")).toBeVisible();
+    const overnightCard = page.locator("li").filter({ hasText: overnightTitle });
+    await expect(overnightCard.getByText("23:00-翌1:30")).toBeVisible();
+  } finally {
+    await switchToAnalogStudyTimeInput(page);
+  }
 });
 
 test("自分の学習記録を削除できる", async ({ page }) => {

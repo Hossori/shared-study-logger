@@ -140,7 +140,7 @@ export async function setStudyDurationFromPicker(
   await expect(dialog).toBeHidden();
 }
 
-/** 「時刻を設定する」で終了時刻なしの日時を確定する。 */
+/** マイページで学習日時の時刻入力を「スクロールで選択」に切り替える。 */
 export async function switchToScrollStudyTimeInput(page: Page): Promise<void> {
   await page.getByLabel("プロフィールメニュー").click();
   await page.getByRole("menuitem", { name: "マイページ" }).click();
@@ -154,6 +154,23 @@ export async function switchToScrollStudyTimeInput(page: Page): Promise<void> {
       response.ok(),
   );
   await scrollRadio.click({ force: true });
+  await patchPromise;
+}
+
+/** マイページで学習日時の時刻入力を「アナログ時計で選択」に戻す。 */
+export async function switchToAnalogStudyTimeInput(page: Page): Promise<void> {
+  await page.getByLabel("プロフィールメニュー").click();
+  await page.getByRole("menuitem", { name: "マイページ" }).click();
+  await expect(page.getByRole("heading", { name: "マイページ" })).toBeVisible();
+  const analogRadio = page.getByRole("radio", { name: "アナログ時計で選択" });
+  if (await analogRadio.isChecked()) return;
+  const patchPromise = page.waitForResponse(
+    (response) =>
+      response.url().includes("/api/auth/me/study-time-input") &&
+      response.request().method() === "PATCH" &&
+      response.ok(),
+  );
+  await analogRadio.click({ force: true });
   await patchPromise;
 }
 
@@ -174,6 +191,7 @@ export async function fillStudyDatetimeScroll(
   }
 }
 
+/** 「時刻を設定する」で終了時刻なしの日時を確定する。 */
 export async function fillStudyDatetimeWithoutDuration(
   page: Page,
   idPrefix: string,
