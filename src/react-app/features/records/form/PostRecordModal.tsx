@@ -3,6 +3,7 @@
  * フォームUIは RecordFormFields / RecordModalShell を共有する。
  */
 import { useState, type FormEvent } from "react";
+import type { StudyTimeInput } from "@shared/schemas";
 import { useCreateRecordMutation } from "../api/useRecords";
 import RecordFormFields from "./RecordFormFields";
 import RecordModalShell from "./RecordModalShell";
@@ -14,12 +15,14 @@ import {
 
 interface PostRecordModalProps {
   groupId: string | null;
+  studyTimeInput: StudyTimeInput;
   open: boolean;
   onClose: () => void;
 }
 
 function PostRecordModalContent({
   groupId,
+  studyTimeInput,
   open,
   onClose,
 }: PostRecordModalProps) {
@@ -70,13 +73,19 @@ function PostRecordModalContent({
       submitLabel="投稿する"
       pendingLabel="投稿中..."
     >
-      <RecordFormFields idPrefix="post" values={values} onChange={setValues} />
+      <RecordFormFields
+        idPrefix="post"
+        studyTimeInput={studyTimeInput}
+        values={values}
+        onChange={setValues}
+      />
     </RecordModalShell>
   );
 }
 
 export default function PostRecordModal({
   groupId,
+  studyTimeInput,
   open,
   onClose,
 }: PostRecordModalProps) {
@@ -94,6 +103,7 @@ export default function PostRecordModal({
     <PostRecordModalContent
       key={session}
       groupId={groupId}
+      studyTimeInput={studyTimeInput}
       open={open}
       onClose={onClose}
     />

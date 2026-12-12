@@ -33,6 +33,9 @@ describe("auth routes", () => {
 		expect(body.user.email).toBe(SEED.admin.email);
 		expect(body.user.displayName).toBe(SEED.admin.displayName);
 		expect(body.user.role).toBe("ADMIN");
+		expect(
+			(body as { user: { studyTimeInput?: string } }).user.studyTimeInput,
+		).toBe("analog");
 	});
 
 	it("login and me return USER when role column uses DEFAULT", async () => {
@@ -158,6 +161,49 @@ describe("auth routes", () => {
 			}),
 		);
 		expect(meRes.status).toBe(401);
+	});
+
+	it("PATCH study-time-input updates preference and createUser defaults to scroll", async () => {
+		const { cookie } = await loginAs(
+			workerFetch,
+			SEED.admin.email,
+			SEED.admin.password,
+		);
+
+		const patchRes = await workerFetch(
+			new Request("http://example.com/api/auth/me/study-time-input", {
+				method: "PATCH",
+				headers: { cookie, "content-type": "application/json" },
+				body: JSON.stringify({ studyTimeInput: "scroll" }),
+			}),
+		);
+		expect(patchRes.status).toBe(200);
+		const patchBody = (await patchRes.json()) as {
+			user: { studyTimeInput: string };
+		};
+		expect(patchBody.user.studyTimeInput).toBe("scroll");
+
+		const row = await env.DB.prepare(
+			"SELECT study_time_input FROM users WHERE id = ?",
+		)
+			.bind(SEED.admin.id)
+			.first<{ study_time_input: string }>();
+		expect(row?.study_time_input).toBe("scroll");
+
+		const { createUser } = await import("../../src/worker/lib/db");
+		const { generateSaltHex, hashPassword } = await import(
+			"../../src/worker/lib/auth"
+		);
+		const salt = generateSaltHex();
+		const hash = await hashPassword("ChangeMe123!", salt);
+		const created = await createUser(env.DB, {
+			id: "00000000-0000-4000-a000-000000000099",
+			email: "new-scroll-user@example.com",
+			passwordHash: hash,
+			passwordSalt: salt,
+			displayName: "新規",
+		});
+		expect(created.study_time_input).toBe("scroll");
 	});
 
 	it("logout clears session", async () => {

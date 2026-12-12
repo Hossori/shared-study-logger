@@ -8,6 +8,9 @@ import {
   clampDurationDraft,
   durationFromStartAndEndClock,
   formatClockTime,
+  formatEndClockLabel,
+  FUTURE_STUDY_DATETIME_WARNING,
+  hasFutureStudyDatetimeInput,
   formatDurationMinutes,
   formatJaDateWithWeekday,
   formatRecordCardDatetime,
@@ -117,8 +120,14 @@ describe("recordFormUtils", () => {
   it("formatStudyDatetimeLabel shows range when duration is set", () => {
     const iso = new Date(2026, 11, 28, 23, 30).toISOString();
     expect(formatStudyDatetimeLabel(iso, 90)).toBe(
-      "2026年12月28日(月) 23:30-25:00",
+      "2026年12月28日(月) 23:30-翌1:00",
     );
+  });
+
+  it("formatEndClockLabel prefixes 翌 when crossing midnight", () => {
+    expect(formatEndClockLabel(24, 0)).toBe("翌0:00");
+    expect(formatEndClockLabel(25, 30)).toBe("翌1:30");
+    expect(formatEndClockLabel(23, 0)).toBe("23:00");
   });
 
   it("formatStudyDatetimeLabel shows start only without duration", () => {
@@ -162,7 +171,7 @@ describe("recordFormUtils", () => {
         updatedAt: createdAt,
         reactions: [],
       }),
-    ).toBe("2026年12月28日(月) 23:30-25:00");
+    ).toBe("2026年12月28日(月) 23:30-翌1:00");
   });
 
   it("shouldShowDurationBadge requires positive duration", () => {
@@ -199,19 +208,49 @@ describe("recordFormUtils", () => {
     expect(durationFromStartAndEndClock(23, 30, 1, 0)).toBe(90);
   });
 
-  it("durationFromStartAndEndClock allows 12 hours without clamping", () => {
-    expect(durationFromStartAndEndClock(0, 0, 12, 0)).toBe(720);
+  it("durationFromStartAndEndClock allows one-minute steps", () => {
+    expect(durationFromStartAndEndClock(10, 0, 10, 1)).toBe(1);
   });
 
-  it("durationFromStartAndEndClock clamps to 23 hours 55 minutes", () => {
-    expect(durationFromStartAndEndClock(0, 0, 23, 59)).toBe(1435);
+  it("durationFromStartAndEndClock does not span a full day", () => {
+    expect(durationFromStartAndEndClock(0, 0, 0, 0)).toBe(0);
+    expect(durationFromStartAndEndClock(0, 0, 23, 59)).toBe(1439);
+  });
+
+  it("durationFromStartAndEndClock allows 12 hours without clamping", () => {
+    expect(durationFromStartAndEndClock(0, 0, 12, 0)).toBe(720);
   });
 
   it("clampDurationDraft keeps zero and clamps to max", () => {
     expect(clampDurationDraft(0, -5)).toBe(0);
     expect(clampDurationDraft(0, 5)).toBe(5);
-    expect(clampDurationDraft(1430, 10)).toBe(1435);
-    expect(clampDurationDraft(1435, 5)).toBe(1435);
+    expect(clampDurationDraft(1430, 10)).toBe(1439);
+    expect(clampDurationDraft(1439, 5)).toBe(1439);
+  });
+
+  it("hasFutureStudyDatetimeInput detects future start date only", () => {
+    const today = new Date(2026, 7, 10, 15, 0);
+    expect(
+      hasFutureStudyDatetimeInput("2026-08-11T09:00", null, today),
+    ).toBe(true);
+    expect(
+      hasFutureStudyDatetimeInput("2026-08-10T23:00", null, today),
+    ).toBe(false);
+    expect(hasFutureStudyDatetimeInput("", null, today)).toBe(false);
+  });
+
+  it("hasFutureStudyDatetimeInput detects end date on the next calendar day", () => {
+    const today = new Date(2026, 7, 10, 15, 0);
+    expect(
+      hasFutureStudyDatetimeInput("2026-08-10T23:00", 120, today),
+    ).toBe(true);
+    expect(
+      hasFutureStudyDatetimeInput("2026-08-09T23:00", 120, today),
+    ).toBe(false);
+  });
+
+  it("FUTURE_STUDY_DATETIME_WARNING is stable copy", () => {
+    expect(FUTURE_STUDY_DATETIME_WARNING).toBe("未来の日時が入力されています");
   });
 
   it("buildRecordFormSource clears duration when datetime is unset", () => {
@@ -419,7 +458,7 @@ describe("recordFormUtils", () => {
     ).toBe(true);
     expect(
       UpdateRecordFormSchema.safeParse(
-        buildRecordFormSource({ ...base, durationMinutes: 1435 }),
+        buildRecordFormSource({ ...base, durationMinutes: 1439 }),
       ).success,
     ).toBe(true);
     expect(
@@ -431,7 +470,7 @@ describe("recordFormUtils", () => {
       UpdateRecordFormSchema.safeParse(
         buildRecordFormSource({ ...base, durationMinutes: 7 }),
       ).success,
-    ).toBe(false);
+    ).toBe(true);
     expect(
       UpdateRecordFormSchema.safeParse(
         buildRecordFormSource({ ...base, durationMinutes: 0 }),

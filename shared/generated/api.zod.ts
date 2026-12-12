@@ -35,18 +35,17 @@ export const Timestamp = zod.iso.datetime({ offset: false });
 export type Timestamp = zod.input<typeof Timestamp>;
 export type TimestampOutput = zod.output<typeof Timestamp>;
 
-export const DurationMinutesMin = 5;
-export const DurationMinutesMax = 1435;
-export const DurationMinutesMultipleOf = 5;
+export const DurationMinutesMax = 1439;
 
-export const DurationMinutes = zod
-  .int()
-  .min(DurationMinutesMin)
-  .max(DurationMinutesMax)
-  .multipleOf(DurationMinutesMultipleOf);
+export const DurationMinutes = zod.int().min(1).max(DurationMinutesMax);
 
 export type DurationMinutes = zod.input<typeof DurationMinutes>;
 export type DurationMinutesOutput = zod.output<typeof DurationMinutes>;
+
+export const StudyTimeInput = zod.enum(["scroll", "analog"]);
+
+export type StudyTimeInput = zod.input<typeof StudyTimeInput>;
+export type StudyTimeInputOutput = zod.output<typeof StudyTimeInput>;
 
 export const AvatarKey = zod.enum([
   "avoidy",
@@ -106,11 +105,23 @@ export const User = zod.object({
   role: UserRole,
   bio: zod.string().nullable(),
   avatarKey: zod.union([AvatarKey, zod.null()]),
+  studyTimeInput: StudyTimeInput,
   createdAt: Timestamp,
 });
 
 export type User = zod.input<typeof User>;
 export type UserOutput = zod.output<typeof User>;
+
+export const UpdateStudyTimeInputRequest = zod.object({
+  studyTimeInput: StudyTimeInput,
+});
+
+export type UpdateStudyTimeInputRequest = zod.input<
+  typeof UpdateStudyTimeInputRequest
+>;
+export type UpdateStudyTimeInputRequestOutput = zod.output<
+  typeof UpdateStudyTimeInputRequest
+>;
 
 export const UserResponse = zod.object({
   user: User,
@@ -594,6 +605,25 @@ export const PatchAuthMeHeader = zod.object({
 export const PatchAuthMeBody = UpdateProfileRequest;
 
 export const PatchAuthMeResponse = UserResponse;
+
+/**
+ * @summary 学習日時の時刻入力方式を更新
+ */
+export const patchAuthMeStudyTimeInputHeaderXClientApiVersionRegExp =
+  new RegExp("^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$");
+
+export const PatchAuthMeStudyTimeInputHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(patchAuthMeStudyTimeInputHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const PatchAuthMeStudyTimeInputBody = UpdateStudyTimeInputRequest;
+
+export const PatchAuthMeStudyTimeInputResponse = UserResponse;
 
 /**
  * @summary パスワード変更

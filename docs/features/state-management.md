@@ -5,6 +5,7 @@
 | API から取得する / サーバーに保存するデータ     | TanStack Query（各 `features/*/api/`）                                                                                                                                                                     |
 | アプリ全体の設定                                | Zustand `stores/preferencesStore.ts`。正本は `localStorage`。未保存のテーマは OS。純関数は `lib/theme.ts`。初回描画前のクラスは `index.html`                                                               |
 | 機能のクライアント状態                          | その feature の Zustand。選択グループの実行時キャッシュは `features/groups/selectedGroupStore.ts`。通知 dismiss は `notificationStore.ts`。Push 許可はブラウザ Permission を `useNotificationOptIn` が持つ |
+| 学習日時の時刻入力方式                          | D1 `users.study_time_input`。`useMeQuery` が正本。マイページのラジオから `PATCH /api/auth/me/study-time-input` で更新し、成功時に `setQueryData(me)` する |
 | 画面ローカルの一時 UI（モーダル、記録フィルタ） | コンポーネント state                                                                                                                                                                                       |
 | 選択中グループ                                  | URL（ホームの `group` クエリ）+ `localStorage`（[routing.md](routing.md)）。`selectedGroupStore` は実行時キャッシュ                                                                                        |
 

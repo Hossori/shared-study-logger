@@ -12,6 +12,7 @@ function userRow(overrides: Partial<UserRow> = {}): UserRow {
 		role: "USER",
 		bio: null,
 		avatar_key: null,
+		study_time_input: "analog",
 		created_at: "2026-08-01T00:00:00.000Z",
 		...overrides,
 	};

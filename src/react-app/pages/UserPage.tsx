@@ -16,6 +16,7 @@ import ErrorMessage from "@/components/ui/ErrorMessage";
 import {
   ChangePasswordModal,
   EditProfileModal,
+  StudyTimeInputSettingsCard,
   useUserQuery,
 } from "@/features/auth";
 import { PushSettingsCard } from "@/features/push";
@@ -63,7 +64,12 @@ export default function UserPage() {
       </div>
 
       <div className="flex flex-col gap-6">
-        {isSelf ? <PushSettingsCard /> : null}
+        {isSelf ? (
+          <>
+            <PushSettingsCard />
+            <StudyTimeInputSettingsCard user={me} />
+          </>
+        ) : null}
 
         {!isSelf && isLoading && (
           <Card>

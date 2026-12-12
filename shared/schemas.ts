@@ -20,8 +20,6 @@ import {
   createStudyRecordRequestTitleMax,
   DurationMinutes as DurationMinutesSchemaGen,
   DurationMinutesMax,
-  DurationMinutesMin,
-  DurationMinutesMultipleOf,
   Group as GroupSchemaGen,
   GroupMember as GroupMemberSchemaGen,
   GroupMembersResponse as GroupMembersResponseSchemaGen,
@@ -49,6 +47,8 @@ import {
   Timestamp as TimestampSchemaGen,
   UpdateInAppNotificationRequest as UpdateInAppNotificationRequestSchemaGen,
   UpdateProfileRequest as UpdateProfileRequestGen,
+  UpdateStudyTimeInputRequest as UpdateStudyTimeInputRequestGen,
+  StudyTimeInput as StudyTimeInputSchemaGen,
   UpdateStudyRecordRequest as UpdateStudyRecordRequestGen,
   User as UserSchemaGen,
   UserResponse as UserResponseSchemaGen,
@@ -117,6 +117,15 @@ export const UpdateProfileRequestSchema = UpdateProfileRequestGen.extend({
   displayName: z.string().trim().min(1).max(50),
 });
 export type UpdateProfileRequest = z.infer<typeof UpdateProfileRequestSchema>;
+
+export const StudyTimeInputSchema = StudyTimeInputSchemaGen;
+export type StudyTimeInput = z.infer<typeof StudyTimeInputSchema>;
+
+/** PATCH /api/auth/me/study-time-input — 学習日時の時刻入力方式 */
+export const UpdateStudyTimeInputRequestSchema = UpdateStudyTimeInputRequestGen;
+export type UpdateStudyTimeInputRequest = z.infer<
+  typeof UpdateStudyTimeInputRequestSchema
+>;
 
 /** POST /api/auth/password — パスワード変更 */
 export const ChangePasswordRequestSchema = ChangePasswordRequestSchemaGen;
@@ -229,9 +238,8 @@ export type RecordReactionsResponse = z.infer<
 
 // ---- 学習記録 ---------------------------------------------------------------
 
-/** 学習時間（分）。任意項目。UI は 5 分刻み。上限は 23 時間 55 分。 */
-export const DURATION_MINUTES_STEP = DurationMinutesMultipleOf;
-export const DURATION_MINUTES_MIN = DurationMinutesMin;
+/** 学習時間（分）。任意項目。API は 1〜1439 分。アナログ UI は 5 分刻み（クライアント定数）。 */
+export const DURATION_MINUTES_MIN = 1;
 export const DURATION_MINUTES_MAX = DurationMinutesMax;
 
 export const RECORD_TITLE_MAX = createStudyRecordRequestTitleMax;

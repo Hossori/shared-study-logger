@@ -14,6 +14,7 @@ import type {
   ReactionSummary,
   RecordReactionEntry,
   StudyRecord,
+  StudyTimeInput,
   User,
   UserRole,
 } from "@shared/schemas";
@@ -28,6 +29,7 @@ export interface UserRow {
   role: string | null;
   bio: string | null;
   avatar_key: string | null;
+  study_time_input: string;
   created_at: string;
 }
 
@@ -118,6 +120,7 @@ export function toUser(row: UserRow): User {
     role: row.role as UserRole,
     bio: row.bio ?? null,
     avatarKey: row.avatar_key as AvatarKey | null,
+    studyTimeInput: row.study_time_input as StudyTimeInput,
     createdAt: row.created_at,
   };
 }
@@ -173,6 +176,18 @@ export async function updateUserProfile(
   return getUserById(db, userId);
 }
 
+export async function updateUserStudyTimeInput(
+  db: D1Database,
+  userId: string,
+  studyTimeInput: StudyTimeInput,
+): Promise<UserRow | null> {
+  await db
+    .prepare("UPDATE users SET study_time_input = ? WHERE id = ?")
+    .bind(studyTimeInput, userId)
+    .run();
+  return getUserById(db, userId);
+}
+
 export async function updateUserPassword(
   db: D1Database,
   userId: string,
@@ -205,7 +220,7 @@ export interface CreateUserInput {
   displayName: string;
 }
 
-/** ユーザーを作成する。role は USER 固定、bio / avatar_key は NULL。 */
+/** ユーザーを作成する。role は USER 固定、bio / avatar_key は NULL、時刻入力は scroll。 */
 export async function createUser(
   db: D1Database,
   input: CreateUserInput,
@@ -214,8 +229,8 @@ export async function createUser(
   await db
     .prepare(
       `INSERT INTO users
-        (id, email, password_hash, password_salt, display_name, bio, avatar_key, role, created_at)
-       VALUES (?, ?, ?, ?, ?, NULL, NULL, 'USER', ?)`,
+        (id, email, password_hash, password_salt, display_name, bio, avatar_key, role, study_time_input, created_at)
+       VALUES (?, ?, ?, ?, ?, NULL, NULL, 'USER', 'scroll', ?)`,
     )
     .bind(
       input.id,
@@ -348,7 +363,7 @@ export async function listAllGroupsWithMembers(
     .prepare(
       `SELECT gm.group_id,
               u.id, u.email, u.password_hash, u.password_salt, u.display_name,
-              u.role, u.bio, u.avatar_key, u.created_at
+              u.role, u.bio, u.avatar_key, u.study_time_input, u.created_at
        FROM group_members gm
        INNER JOIN users u ON u.id = gm.user_id
        ORDER BY gm.joined_at ASC, u.id ASC`,

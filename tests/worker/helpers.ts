@@ -57,8 +57,8 @@ export async function seedMinimalDb(): Promise<void> {
 
 	await env.DB.batch([
 		env.DB.prepare(
-			`INSERT OR REPLACE INTO users (id, email, password_hash, password_salt, display_name, bio, avatar_key, role, created_at)
-       VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?)`,
+			`INSERT OR REPLACE INTO users (id, email, password_hash, password_salt, display_name, bio, avatar_key, role, study_time_input, created_at)
+       VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, 'analog', ?)`,
 		).bind(
 			SEED.admin.id,
 			SEED.admin.email,
@@ -70,8 +70,8 @@ export async function seedMinimalDb(): Promise<void> {
 		),
 		// role 列を省略し、DEFAULT 'USER' を検証する
 		env.DB.prepare(
-			`INSERT OR REPLACE INTO users (id, email, password_hash, password_salt, display_name, bio, avatar_key, created_at)
-       VALUES (?, ?, ?, ?, ?, NULL, NULL, ?)`,
+			`INSERT OR REPLACE INTO users (id, email, password_hash, password_salt, display_name, bio, avatar_key, study_time_input, created_at)
+       VALUES (?, ?, ?, ?, ?, NULL, NULL, 'analog', ?)`,
 		).bind(
 			SEED.testUser.id,
 			SEED.testUser.email,

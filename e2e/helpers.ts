@@ -55,6 +55,19 @@ function studyTimeDialog(page: Page) {
   return page.getByRole("dialog", { name: "学習日時を設定" });
 }
 
+/** 投稿・編集モーダル内の学習日時トリガーを開く。 */
+export async function openStudyDatetimeDialog(
+  page: Page,
+  recordModalName: "学習記録を投稿" | "学習記録を編集",
+): Promise<void> {
+  const recordDialog = page.getByRole("dialog", { name: recordModalName });
+  const trigger = recordDialog
+    .getByRole("button")
+    .filter({ hasText: /学習日時を設定|年/ });
+  await trigger.click();
+  await expect(studyTimeDialog(page)).toBeVisible();
+}
+
 export async function fillStudyDatetime(
   page: Page,
   idPrefix: string,
@@ -128,6 +141,39 @@ export async function setStudyDurationFromPicker(
 }
 
 /** 「時刻を設定する」で終了時刻なしの日時を確定する。 */
+export async function switchToScrollStudyTimeInput(page: Page): Promise<void> {
+  await page.getByLabel("プロフィールメニュー").click();
+  await page.getByRole("menuitem", { name: "マイページ" }).click();
+  await expect(page.getByRole("heading", { name: "マイページ" })).toBeVisible();
+  const scrollRadio = page.getByRole("radio", { name: "スクロールで選択" });
+  if (await scrollRadio.isChecked()) return;
+  const patchPromise = page.waitForResponse(
+    (response) =>
+      response.url().includes("/api/auth/me/study-time-input") &&
+      response.request().method() === "PATCH" &&
+      response.ok(),
+  );
+  await scrollRadio.click({ force: true });
+  await patchPromise;
+}
+
+export async function fillStudyDatetimeScroll(
+  page: Page,
+  idPrefix: string,
+  datetimeLocal: string,
+  endTime?: string,
+): Promise<void> {
+  const dialog = studyTimeDialog(page);
+  if (!(await dialog.isVisible())) {
+    await page.getByRole("button", { name: "学習日時を設定" }).click();
+    await expect(dialog).toBeVisible();
+  }
+  await dialog.locator(`#${idPrefix}-scroll-start`).fill(datetimeLocal);
+  if (endTime) {
+    await dialog.locator(`#${idPrefix}-scroll-end`).fill(endTime);
+  }
+}
+
 export async function fillStudyDatetimeWithoutDuration(
   page: Page,
   idPrefix: string,

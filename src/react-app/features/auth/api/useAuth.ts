@@ -15,6 +15,7 @@ import {
   type ChangePasswordRequest,
   type LoginRequest,
   type UpdateProfileRequest,
+  type UpdateStudyTimeInputRequest,
   type User,
 } from "@shared/schemas";
 import { apiGet, apiPatch, apiPost, ApiError } from "../../../lib/api";
@@ -129,6 +130,20 @@ export function useUpdateProfileMutation() {
         // ログインユーザーのプロフィール情報をstaleにマーク
         queryKey: userQueryKeys.detail(user.id),
       });
+    },
+  });
+}
+
+/**
+ * 学習日時の時刻入力方式を更新する。
+ */
+export function useUpdateStudyTimeInputMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateStudyTimeInputRequest) =>
+      apiPatch("/api/auth/me/study-time-input", UserResponseSchema, input),
+    onSuccess: ({ user }) => {
+      queryClient.setQueryData(authQueryKeys.me, user);
     },
   });
 }

@@ -139,7 +139,7 @@ describe("records routes", () => {
 		expect(payload.userId).toBe(SEED.testUser.id);
 	});
 
-	it("accepts durationMinutes on create and rejects non-5-minute values", async () => {
+	it("accepts one-minute durationMinutes and rejects zero and 1440", async () => {
 		const { cookie } = await loginAs(
 			workerFetch,
 			SEED.admin.email,
@@ -188,7 +188,7 @@ describe("records routes", () => {
 		);
 		expect(valid15Res.status).toBe(201);
 
-		const invalidRes = await workerFetch(
+		const oneMinuteRes = await workerFetch(
 			new Request(
 				`http://example.com/api/groups/${SEED.groupMember}/records`,
 				{
@@ -199,13 +199,51 @@ describe("records routes", () => {
 					},
 					body: JSON.stringify({
 						studyDatetime: "2026-08-10T12:00:00.000Z",
-						title: "Invalid duration",
-						durationMinutes: 7,
+						title: "One minute",
+						durationMinutes: 1,
 					}),
 				},
 			),
 		);
-		expect(invalidRes.status).toBe(400);
+		expect(oneMinuteRes.status).toBe(201);
+
+		const zeroRes = await workerFetch(
+			new Request(
+				`http://example.com/api/groups/${SEED.groupMember}/records`,
+				{
+					method: "POST",
+					headers: {
+						cookie,
+						"content-type": "application/json",
+					},
+					body: JSON.stringify({
+						studyDatetime: "2026-08-10T12:00:00.000Z",
+						title: "Zero duration",
+						durationMinutes: 0,
+					}),
+				},
+			),
+		);
+		expect(zeroRes.status).toBe(400);
+
+		const dayRes = await workerFetch(
+			new Request(
+				`http://example.com/api/groups/${SEED.groupMember}/records`,
+				{
+					method: "POST",
+					headers: {
+						cookie,
+						"content-type": "application/json",
+					},
+					body: JSON.stringify({
+						studyDatetime: "2026-08-10T12:00:00.000Z",
+						title: "Full day",
+						durationMinutes: 1440,
+					}),
+				},
+			),
+		);
+		expect(dayRes.status).toBe(400);
 	});
 
 	it("keeps durationMinutes when omitted on patch and allows clearing duration alone", async () => {

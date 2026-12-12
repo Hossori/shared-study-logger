@@ -5,6 +5,7 @@ import {
   LoginRequestSchema,
   OkResponseSchema,
   UpdateProfileRequestSchema,
+  UpdateStudyTimeInputRequestSchema,
   UserResponseSchema,
 } from "@shared/schemas";
 import { jsonParsed } from "../lib/httpSchema";
@@ -14,6 +15,7 @@ import {
   toUser,
   updateUserPassword,
   updateUserProfile,
+  updateUserStudyTimeInput,
 } from "../lib/db";
 import {
   DUMMY_LOGIN_HASH_HEX,
@@ -115,6 +117,26 @@ authRoutes.patch("/me", requireAuth, async (c) => {
     bio: parsed.data.bio,
     avatarKey: parsed.data.avatarKey,
   });
+  if (!updated) {
+    return c.json({ error: "unauthorized" }, 401);
+  }
+
+  return jsonParsed(c, UserResponseSchema, { user: toUser(updated) });
+});
+
+authRoutes.patch("/me/study-time-input", requireAuth, async (c) => {
+  const json = await c.req.json().catch(() => null);
+  const parsed = UpdateStudyTimeInputRequestSchema.safeParse(json);
+  if (!parsed.success) {
+    return c.json({ error: "invalid_request", issues: parsed.error.issues }, 400);
+  }
+
+  const authUser = c.get("user");
+  const updated = await updateUserStudyTimeInput(
+    c.env.DB,
+    authUser.id,
+    parsed.data.studyTimeInput,
+  );
   if (!updated) {
     return c.json({ error: "unauthorized" }, 401);
   }

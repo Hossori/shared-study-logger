@@ -21,7 +21,7 @@
 
 `GET /api/auth/me` が 5xx などで失敗したときは未ログイン扱いにせず、ガードのエラー画面から再試行する（[routing.md](routing.md)）。
 
-プロフィール: `PATCH /api/auth/me`。パスワード: `POST /api/auth/password`（現在のパスワード検証のうえ再ハッシュ）。
+プロフィール: `PATCH /api/auth/me`。学習日時の時刻入力方式: `PATCH /api/auth/me/study-time-input`（`studyTimeInput` のみ。成功時は `useMeQuery` の `me` を更新し、開いている記録フォームが追従する）。パスワード: `POST /api/auth/password`（現在のパスワード検証のうえ再ハッシュ）。
 
 ## 変更するとき
 

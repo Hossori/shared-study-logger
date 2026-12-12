@@ -10,6 +10,14 @@ import {
 import type { StudyRecord } from "@shared/schemas";
 import { applyClockMinuteSnap } from "./analogClockUtils";
 
+/** アナログ時計 UI の学習時間（分）。API 上限とは別。 */
+export const ANALOG_DURATION_MIN_OK = 5;
+export const ANALOG_DURATION_MAX = 1435;
+/** スクロール入力で時間帯を確定するときの最小学習時間（分）。 */
+export const SCROLL_DURATION_MIN_OK = 1;
+
+export const FUTURE_STUDY_DATETIME_WARNING = "未来の日時が入力されています";
+
 export interface RecordFormValues {
   /** ダイアログ用のローカル日時（YYYY-MM-DDTHH:mm）。空は未指定。 */
   studyDatetime: string;
@@ -47,12 +55,16 @@ function partsFromDate(date: Date): RecordDatetimeParts {
   };
 }
 
-/** ISO 日時を datetime-local 用のローカル文字列に変換。分は 5 分刻み。 */
-export function toDatetimeLocalString(iso: string): string {
+/** ISO 日時を datetime-local 用のローカル文字列に変換。 */
+export function toDatetimeLocalString(
+  iso: string,
+  options?: { snapMinutes?: boolean },
+): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  const snapped = applyClockMinuteSnap(date);
-  const parts = partsFromDate(snapped);
+  const snap = options?.snapMinutes ?? true;
+  const normalized = snap ? applyClockMinuteSnap(date) : date;
+  const parts = partsFromDate(normalized);
   return formatRecordDatetime(parts.date, parts.hour, parts.minute);
 }
 
@@ -148,6 +160,45 @@ export function formatClockTime(hour: number, minute: number): string {
   return `${hour}:${String(minute).padStart(2, "0")}`;
 }
 
+/** 終了時刻表示。日付をまたぐときは先頭に「翌」を付ける。 */
+export function formatEndClockLabel(
+  displayHour: number,
+  displayMinute: number,
+): string {
+  if (displayHour >= 24) {
+    return `翌${formatClockTime(displayHour % 24, displayMinute)}`;
+  }
+  return formatClockTime(displayHour, displayMinute);
+}
+
+export function endClockSpansNextDay(displayHour: number): boolean {
+  return displayHour >= 24;
+}
+
+export function clockTimeInputValue(hour: number, minute: number): string {
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+export function parseClockTimeInputValue(
+  value: string,
+): { hour: number; minute: number } | null {
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (
+    !Number.isInteger(hour) ||
+    !Number.isInteger(minute) ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59
+  ) {
+    return null;
+  }
+  return { hour, minute };
+}
+
 /** 日付 + 曜日（例: 2026年12月28日(月)）。 */
 export function formatJaDateWithWeekday(date: Date): string {
   const weekday = WEEKDAY_LABELS[date.getDay()];
@@ -189,9 +240,35 @@ export function durationFromStartAndEndClock(
 
 export const STUDY_DURATION_HELP_TEXT = "学習日時の終了時刻と連動します";
 
-/** 学習時間ドラフトの加減算（0..MAX、0 は null にしない）。 */
-export function clampDurationDraft(current: number, delta: number): number {
-  return Math.min(Math.max(current + delta, 0), DURATION_MINUTES_MAX);
+/** 学習時間ドラフトの加減算（0..max、0 は null にしない）。 */
+export function clampDurationDraft(
+  current: number,
+  delta: number,
+  max: number = DURATION_MINUTES_MAX,
+): number {
+  return Math.min(Math.max(current + delta, 0), max);
+}
+
+/** ローカル日付で、開始または終了日が今日より後なら true（未設定は false）。 */
+export function hasFutureStudyDatetimeInput(
+  studyDatetimeLocal: string,
+  durationMinutes: number | null,
+  now: Date = new Date(),
+): boolean {
+  if (!studyDatetimeLocal) return false;
+  const parsed = parseRecordDatetime(studyDatetimeLocal);
+  if (!parsed) return false;
+  const today = localDateToRecordDateString(now);
+  if (parsed.date > today) return true;
+  if (durationMinutes == null || durationMinutes <= 0) return false;
+  const end = addDurationToClock(parsed.hour, parsed.minute, durationMinutes);
+  let endDate = parsed.date;
+  if (end.displayHour >= 24) {
+    const next = recordDateStringToLocalDate(parsed.date);
+    next.setDate(next.getDate() + 1);
+    endDate = localDateToRecordDateString(next);
+  }
+  return endDate > today;
 }
 
 /** 一覧・フォーム用の学習日時ラベル。 */
@@ -211,7 +288,7 @@ export function formatStudyDatetimeLabel(
     date.getMinutes(),
     durationMinutes,
   );
-  const endPart = formatClockTime(end.displayHour, end.displayMinute);
+  const endPart = formatEndClockLabel(end.displayHour, end.displayMinute);
   return `${datePart} ${startPart}-${endPart}`;
 }
 

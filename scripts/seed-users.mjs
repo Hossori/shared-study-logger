@@ -169,6 +169,7 @@ async function buildSeedSql() {
     ...userStatements,
     // INSERT OR IGNORE では既存行の role が変わらないため、サンプル管理者を明示的に ADMIN にする
     `UPDATE users SET role = 'ADMIN' WHERE id = '${SEED_ADMIN_USER_ID}';`,
+    `UPDATE users SET study_time_input = 'analog' WHERE id IN ('${SEED_ADMIN_USER_ID}', '${SEED_TEST_USER_ID}');`,
     ...SAMPLE_GROUPS.flatMap((group, i) => {
       const groupId = SEED_GROUP_IDS[i];
       return [
