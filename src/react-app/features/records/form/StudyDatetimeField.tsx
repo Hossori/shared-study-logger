@@ -115,9 +115,9 @@ const overlayPosition = {
   collisionAvoidance: { side: "shift" as const, align: "shift" as const },
 };
 
-/** 日付を少し狭め、開始・終了の時刻欄は同じ幅。ダイアログ幅でも「翌10:00」が収まる。 */
+/** 日付は時刻欄より少し狭い。開始と終了は同じ幅。列幅は状態で変えない。 */
 const studyTimeGridClass =
-  "grid grid-cols-[minmax(0,3.5fr)_minmax(0,3.05fr)_auto_minmax(0,3.05fr)] items-center gap-2";
+  "grid grid-cols-[minmax(0,3.5fr)_minmax(0,3.1fr)_2.5rem_minmax(0,3.1fr)] items-center gap-2 text-left text-sm";
 
 function formatDateTriggerLabel(date: string): string {
   const [year, month, day] = date.split("-");
@@ -378,7 +378,7 @@ export default function StudyDatetimeField({
           <div className="flex flex-col gap-2">
             {isScrollInput ? (
               <>
-                <div className={cn(studyTimeGridClass, "text-left text-sm")}>
+                <div className={studyTimeGridClass}>
                   <span className="font-medium">学習日時</span>
                   <span></span>
                   <span></span>
@@ -389,7 +389,7 @@ export default function StudyDatetimeField({
                     id={`${idPrefix}-scroll-date`}
                     type="date"
                     aria-label="学習日"
-                    className="w-full min-w-0"
+                    className="w-full min-w-0 text-sm"
                     value={draft.date}
                     onChange={(event) => {
                       const nextDate = event.target.value;
@@ -402,7 +402,7 @@ export default function StudyDatetimeField({
                     type="time"
                     step={60}
                     aria-label="開始時刻"
-                    className="w-full min-w-0"
+                    className="w-full min-w-0 text-sm"
                     value={clockTimeInputValue(
                       draft.startHour,
                       draft.startMinute,
@@ -432,7 +432,7 @@ export default function StudyDatetimeField({
                         type="time"
                         step={60}
                         aria-label="終了時刻"
-                        className="w-full min-w-0"
+                        className="w-full min-w-0 text-sm"
                         value={clockTimeInputValue(
                           draft.endClockHour,
                           draft.endClockMinute,
@@ -465,7 +465,7 @@ export default function StudyDatetimeField({
               </>
             ) : (
               <>
-                <div className={cn(studyTimeGridClass, "text-left text-sm")}>
+                <div className={studyTimeGridClass}>
                   <span className="font-medium">学習日時</span>
                   <span></span>
                   <span></span>
