@@ -167,9 +167,10 @@ async function buildSeedSql() {
 
   const statements = [
     ...userStatements,
-    // INSERT OR IGNORE では既存行の role が変わらないため、サンプル管理者を明示的に ADMIN にする
+    // INSERT OR IGNORE では既存行が変わらないため、サンプルユーザーを明示する。
+    // 列の DEFAULT は既存の本番ユーザー向け analog。サンプルは新規作成と同じ scroll。
     `UPDATE users SET role = 'ADMIN' WHERE id = '${SEED_ADMIN_USER_ID}';`,
-    `UPDATE users SET study_time_input = 'analog' WHERE id IN ('${SEED_ADMIN_USER_ID}', '${SEED_TEST_USER_ID}');`,
+    `UPDATE users SET study_time_input = 'scroll' WHERE id IN ('${SEED_ADMIN_USER_ID}', '${SEED_TEST_USER_ID}');`,
     ...SAMPLE_GROUPS.flatMap((group, i) => {
       const groupId = SEED_GROUP_IDS[i];
       return [

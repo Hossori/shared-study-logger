@@ -177,7 +177,8 @@ export async function switchToAnalogStudyTimeInput(page: Page): Promise<void> {
 export async function fillStudyDatetimeScroll(
   page: Page,
   idPrefix: string,
-  datetimeLocal: string,
+  date: string,
+  startTime: string,
   endTime?: string,
 ): Promise<void> {
   const dialog = studyTimeDialog(page);
@@ -185,9 +186,13 @@ export async function fillStudyDatetimeScroll(
     await page.getByRole("button", { name: "学習日時を設定" }).click();
     await expect(dialog).toBeVisible();
   }
-  await dialog.locator(`#${idPrefix}-scroll-start`).fill(datetimeLocal);
+  await dialog.locator(`#${idPrefix}-scroll-date`).fill(date);
+  await dialog.locator(`#${idPrefix}-scroll-start`).fill(startTime);
   if (endTime) {
     await dialog.locator(`#${idPrefix}-scroll-end`).fill(endTime);
+    if (endTime < startTime) {
+      await expect(dialog.getByText("～翌", { exact: true })).toBeVisible();
+    }
   }
 }
 

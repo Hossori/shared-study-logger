@@ -81,173 +81,212 @@ test("ログイン成功でグループ切替が表示される", async ({ page 
 });
 
 test("学習記録を投稿できる", async ({ page }) => {
+  test.setTimeout(90_000);
   await loginAsAdmin(page);
-  await expect(page.getByLabel("グループ切替")).toBeVisible();
-
-  await openPostModal(page);
-  await page.getByRole("button", { name: "キャンセル" }).click();
+  await switchToAnalogStudyTimeInput(page);
+  await page.getByRole("button", { name: "ホームに戻る" }).click();
   await expect(
-    page.getByRole("heading", { name: "学習記録を投稿" }),
-  ).toBeHidden();
-
-  await openPostModal(page);
-  const cancelButton = page.getByRole("button", { name: "キャンセル" });
-  const cancelBox = await cancelButton.boundingBox();
-  expect(cancelBox).not.toBeNull();
-  if (!cancelBox) throw new Error("キャンセルボタンの座標を取得できません。");
-  await page.locator("#post-title").pressSequentially("下書き");
-  await page.mouse.click(
-    cancelBox.x + cancelBox.width / 2,
-    cancelBox.y + cancelBox.height / 2,
-  );
-  const discardDialog = page.getByRole("alertdialog");
-  expect(await discardDialog.isVisible()).toBe(true);
-  await expect(discardDialog).toBeInViewport();
-  await page.mouse.click(10, 10);
-  await expect(discardDialog).toBeVisible();
-  await expect(discardDialog).toBeInViewport();
-  await discardDialog.getByRole("button", { name: "編集に戻る" }).click();
-  await expect(
-    page.getByRole("heading", { name: "学習記録を投稿" }),
+    page.getByRole("heading", { name: "📚 学習記録シェア" }),
   ).toBeVisible();
-  await expect(page.locator("#post-title")).toHaveValue("下書き");
-
-  await page.getByRole("button", { name: "キャンセル" }).click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "破棄する" })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "学習記録を投稿" }),
-  ).toBeHidden();
-
-  const title = `e2e-record-${Date.now()}`;
-  await openPostModal(page);
-
-  const studyDatetimeHelp = page.getByRole("button", {
-    name: "学習日時のヘルプ",
-  });
-  await studyDatetimeHelp.click();
-  await expect(
-    page.getByText("未設定の場合は投稿時刻が設定されます"),
-  ).toBeVisible();
-  await studyDatetimeHelp.click();
-  await expect(
-    page.getByText("未設定の場合は投稿時刻が設定されます"),
-  ).toBeHidden();
-
-  await page.getByRole("button", { name: "学習日時を設定" }).click();
-  const datetimeDialog = page.getByRole("dialog", { name: "学習日時を設定" });
-  await expect(datetimeDialog).toBeVisible();
-  await page.mouse.click(10, 10);
-  await expect(datetimeDialog).toBeHidden();
-  await expect(
-    page.getByRole("heading", { name: "学習記録を投稿" }),
-  ).toBeVisible();
-  await expect(page.getByRole("alertdialog")).toHaveCount(0);
-
-  await page.getByRole("button", { name: "学習日時を設定" }).click();
-  await expect(datetimeDialog).toBeVisible();
-  await datetimeDialog
-    .getByRole("button", { name: "学習時間のヘルプ" })
-    .click();
-  await expect(page.getByText(STUDY_DURATION_HELP_TEXT)).toBeVisible();
-  await datetimeDialog
-    .getByRole("button", { name: "学習時間のヘルプ" })
-    .click();
-  await expect(page.getByText(STUDY_DURATION_HELP_TEXT)).toBeHidden();
-
-  await fillStudyDatetime(page, "post", "2026-12-28", 12, 0);
-  await setStudyDurationFromPicker(page, "post", {
-    buttonName: "+10分",
-    expectedLabel: "10分",
-  });
-  await page.locator("#post-title").fill(title);
-
-  const responsePromise = page.waitForResponse(
-    (response) =>
-      response.url().includes("/records") &&
-      response.request().method() === "POST",
-  );
-  await page.getByRole("button", { name: "投稿する" }).click();
-  const response = await responsePromise;
-  expect(
-    response.ok(),
-    `POST /records failed: ${response.status()} ${await response.text()}`,
-  ).toBeTruthy();
-  await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  const card = page.locator("li").filter({ hasText: title });
-  await expect(card.getByText("12:00-12:10")).toBeVisible();
-  await expect(card.getByText("10分", { exact: true })).toBeVisible();
-
-  await card.getByRole("button", { name: "リアクションを付ける" }).click();
-  const addReactionPromise = page.waitForResponse(
-    (response) =>
-      response.url().includes("/reactions") &&
-      response.request().method() === "POST",
-  );
-  await page.getByRole("button", { name: "いいねを付ける" }).click();
-  expect((await addReactionPromise).ok()).toBeTruthy();
-  await expect(
-    card.getByRole("button", { name: "いいねのリアクションを取り消す" }),
-  ).toBeVisible();
-  await expect(
-    card.getByRole("button", { name: "いいねのリアクションを取り消す" }),
-  ).not.toContainText("1");
-
-  await page.keyboard.press("Escape");
-
-  const listUsersPromise = page.waitForResponse(
-    (response) =>
-      response.url().includes("/reactions") &&
-      response.request().method() === "GET",
-  );
-  const stampChip = card.getByRole("button", {
-    name: "いいねのリアクションを取り消す",
-  });
-  await stampChip.click({ delay: 600 });
-  expect((await listUsersPromise).ok()).toBeTruthy();
-  const userList = page
-    .locator("[data-slot='popover-content']")
-    .filter({ hasText: "管理者" });
-  await expect(userList.getByText("管理者")).toBeVisible();
-  await expect(userList.getByText("👍")).toBeVisible();
-
-  await page.getByRole("heading", { name: title }).click();
-  await expect(userList).toBeHidden();
-
-  const removeReactionPromise = page.waitForResponse(
-    (response) =>
-      response.url().includes("/reactions") &&
-      response.request().method() === "DELETE",
-  );
-  await card
-    .getByRole("button", { name: "いいねのリアクションを取り消す" })
-    .click();
-  expect((await removeReactionPromise).ok()).toBeTruthy();
-  await expect(
-    card.getByRole("button", { name: "いいねのリアクションを取り消す" }),
-  ).toHaveCount(0);
-
-  const datetimeOnlyTitle = `e2e-datetime-only-${Date.now()}`;
-  await openPostModal(page);
-  await fillStudyDatetimeWithoutDuration(page, "post", "2026-12-29", 9, 30);
-  await page.locator("#post-title").fill(datetimeOnlyTitle);
-  const datetimeOnlyResponse = page.waitForResponse(
-    (response) =>
-      response.url().includes("/records") &&
-      response.request().method() === "POST",
-  );
-  await page.getByRole("button", { name: "投稿する" }).click();
-  expect((await datetimeOnlyResponse).ok()).toBeTruthy();
-  const datetimeOnlyCard = page
-    .locator("li")
-    .filter({ hasText: datetimeOnlyTitle });
-  await expect(datetimeOnlyCard.getByText("9:30")).toBeVisible();
-  await expect(datetimeOnlyCard.getByText("～")).toHaveCount(0);
-  await expect(datetimeOnlyCard.getByText(/^\d+分$/)).toHaveCount(0);
-
   try {
+    await expect(page.getByLabel("グループ切替")).toBeVisible();
+
+    await openPostModal(page);
+    await page.getByRole("button", { name: "キャンセル" }).click();
+    await expect(
+      page.getByRole("heading", { name: "学習記録を投稿" }),
+    ).toBeHidden();
+
+    await openPostModal(page);
+    const cancelButton = page.getByRole("button", { name: "キャンセル" });
+    const cancelBox = await cancelButton.boundingBox();
+    expect(cancelBox).not.toBeNull();
+    if (!cancelBox) throw new Error("キャンセルボタンの座標を取得できません。");
+    await page.locator("#post-title").pressSequentially("下書き");
+    await page.mouse.click(
+      cancelBox.x + cancelBox.width / 2,
+      cancelBox.y + cancelBox.height / 2,
+    );
+    const discardDialog = page.getByRole("alertdialog");
+    expect(await discardDialog.isVisible()).toBe(true);
+    await expect(discardDialog).toBeInViewport();
+    await page.mouse.click(10, 10);
+    await expect(discardDialog).toBeVisible();
+    await expect(discardDialog).toBeInViewport();
+    await discardDialog.getByRole("button", { name: "編集に戻る" }).click();
+    await expect(
+      page.getByRole("heading", { name: "学習記録を投稿" }),
+    ).toBeVisible();
+    await expect(page.locator("#post-title")).toHaveValue("下書き");
+
+    await page.getByRole("button", { name: "キャンセル" }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "破棄する" })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "学習記録を投稿" }),
+    ).toBeHidden();
+
+    const title = `e2e-record-${Date.now()}`;
+    await openPostModal(page);
+
+    const studyDatetimeHelp = page.getByRole("button", {
+      name: "学習日時のヘルプ",
+    });
+    await studyDatetimeHelp.click();
+    await expect(
+      page.getByText("未設定の場合は投稿時刻が設定されます"),
+    ).toBeVisible();
+    await studyDatetimeHelp.click();
+    await expect(
+      page.getByText("未設定の場合は投稿時刻が設定されます"),
+    ).toBeHidden();
+
+    await page.getByRole("button", { name: "学習日時を設定" }).click();
+    const datetimeDialog = page.getByRole("dialog", { name: "学習日時を設定" });
+    await expect(datetimeDialog).toBeVisible();
+    await page.mouse.click(10, 10);
+    await expect(datetimeDialog).toBeHidden();
+    await expect(
+      page.getByRole("heading", { name: "学習記録を投稿" }),
+    ).toBeVisible();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "学習日時を設定" }).click();
+    await expect(datetimeDialog).toBeVisible();
+    await datetimeDialog
+      .getByRole("button", { name: "学習時間のヘルプ" })
+      .click();
+    await expect(page.getByText(STUDY_DURATION_HELP_TEXT)).toBeVisible();
+    await datetimeDialog
+      .getByRole("button", { name: "学習時間のヘルプ" })
+      .click();
+    await expect(page.getByText(STUDY_DURATION_HELP_TEXT)).toBeHidden();
+
+    await fillStudyDatetime(page, "post", "2026-12-28", 12, 0);
+    await setStudyDurationFromPicker(page, "post", {
+      buttonName: "+10分",
+      expectedLabel: "10分",
+    });
+    await page.locator("#post-title").fill(title);
+
+    const responsePromise = page.waitForResponse(
+      (response) =>
+        response.url().includes("/records") &&
+        response.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "投稿する" }).click();
+    const response = await responsePromise;
+    expect(
+      response.ok(),
+      `POST /records failed: ${response.status()} ${await response.text()}`,
+    ).toBeTruthy();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    const card = page.locator("li").filter({ hasText: title });
+    await expect(card.getByText("12:00-12:10")).toBeVisible();
+    await expect(card.getByText("10分", { exact: true })).toBeVisible();
+
+    await card.getByRole("button", { name: "リアクションを付ける" }).click();
+    const addReactionPromise = page.waitForResponse(
+      (response) =>
+        response.url().includes("/reactions") &&
+        response.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "いいねを付ける" }).click();
+    expect((await addReactionPromise).ok()).toBeTruthy();
+    await expect(
+      card.getByRole("button", { name: "いいねのリアクションを取り消す" }),
+    ).toBeVisible();
+    await expect(
+      card.getByRole("button", { name: "いいねのリアクションを取り消す" }),
+    ).not.toContainText("1");
+
+    await page.keyboard.press("Escape");
+
+    const listUsersPromise = page.waitForResponse(
+      (response) =>
+        response.url().includes("/reactions") &&
+        response.request().method() === "GET",
+    );
+    const stampChip = card.getByRole("button", {
+      name: "いいねのリアクションを取り消す",
+    });
+    await stampChip.click({ delay: 600 });
+    expect((await listUsersPromise).ok()).toBeTruthy();
+    const userList = page
+      .locator("[data-slot='popover-content']")
+      .filter({ hasText: "管理者" });
+    await expect(userList.getByText("管理者")).toBeVisible();
+    await expect(userList.getByText("👍")).toBeVisible();
+
+    await page.getByRole("heading", { name: title }).click();
+    await expect(userList).toBeHidden();
+
+    const removeReactionPromise = page.waitForResponse(
+      (response) =>
+        response.url().includes("/reactions") &&
+        response.request().method() === "DELETE",
+    );
+    await card
+      .getByRole("button", { name: "いいねのリアクションを取り消す" })
+      .click();
+    expect((await removeReactionPromise).ok()).toBeTruthy();
+    await expect(
+      card.getByRole("button", { name: "いいねのリアクションを取り消す" }),
+    ).toHaveCount(0);
+
+    const datetimeOnlyTitle = `e2e-datetime-only-${Date.now()}`;
+    await openPostModal(page);
+    await fillStudyDatetimeWithoutDuration(page, "post", "2026-12-29", 9, 30);
+    await page.locator("#post-title").fill(datetimeOnlyTitle);
+    const datetimeOnlyResponse = page.waitForResponse(
+      (response) =>
+        response.url().includes("/records") &&
+        response.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "投稿する" }).click();
+    expect((await datetimeOnlyResponse).ok()).toBeTruthy();
+    const datetimeOnlyCard = page
+      .locator("li")
+      .filter({ hasText: datetimeOnlyTitle });
+    await expect(datetimeOnlyCard.getByText("9:30")).toBeVisible();
+    await expect(datetimeOnlyCard.getByText("～")).toHaveCount(0);
+    await expect(datetimeOnlyCard.getByText(/^\d+分$/)).toHaveCount(0);
+
+    await openPostModal(page);
+    await page.getByRole("button", { name: "学習日時を設定" }).click();
+    const overnightAnalogDialog = page.getByRole("dialog", {
+      name: "学習日時を設定",
+    });
+    await fillStudyDatetime(page, "post", "2026-12-28", 23, 0);
+    const endTrigger = overnightAnalogDialog.locator("#post-endTime");
+    await endTrigger.click();
+    const endPicker = page.locator("#post-end-time-picker");
+    await endPicker.locator("#post-end-hour-10").click();
+    await endPicker.locator("#post-end-minute-0").click();
+    await expect(endTrigger).toContainText("翌10:00");
+    const endLabelClipped = await endTrigger
+      .locator("span")
+      .first()
+      .evaluate((element) => element.scrollWidth > element.clientWidth + 1);
+    expect(endLabelClipped).toBe(false);
+    const startBox = await overnightAnalogDialog
+      .locator("#post-startTime")
+      .boundingBox();
+    const endBox = await endTrigger.boundingBox();
+    expect(startBox).not.toBeNull();
+    expect(endBox).not.toBeNull();
+    if (startBox && endBox) {
+      expect(Math.abs(startBox.width - endBox.width)).toBeLessThan(2);
+    }
+    await page.mouse.click(10, 10);
+    await expect(overnightAnalogDialog).toBeHidden();
+    await page.getByRole("button", { name: "キャンセル" }).click();
+    await expect(
+      page.getByRole("heading", { name: "学習記録を投稿" }),
+    ).toBeHidden();
+
     await switchToScrollStudyTimeInput(page);
     await page.getByRole("button", { name: "ホームに戻る" }).click();
     await expect(
@@ -257,7 +296,7 @@ test("学習記録を投稿できる", async ({ page }) => {
     await openPostModal(page);
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
-    const tomorrowLocal = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}T10:00`;
+    const tomorrowDate = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`;
     await openStudyDatetimeDialog(page, "学習記録を投稿");
     const scrollDatetimeDialog = page.getByRole("dialog", {
       name: "学習日時を設定",
@@ -265,7 +304,7 @@ test("学習記録を投稿できる", async ({ page }) => {
     await scrollDatetimeDialog
       .getByText("時刻を設定する", { exact: true })
       .click();
-    await fillStudyDatetimeScroll(page, "post", tomorrowLocal);
+    await fillStudyDatetimeScroll(page, "post", tomorrowDate, "10:00");
     await expect(
       scrollDatetimeDialog.getByText(FUTURE_STUDY_DATETIME_WARNING),
     ).toBeVisible();
@@ -280,12 +319,7 @@ test("学習記録を投稿できる", async ({ page }) => {
     await scrollDatetimeDialog
       .getByText("時間帯を設定する", { exact: true })
       .click();
-    await fillStudyDatetimeScroll(
-      page,
-      "post",
-      "2026-12-28T23:00",
-      "01:30",
-    );
+    await fillStudyDatetimeScroll(page, "post", "2026-12-28", "23:00", "01:30");
     await scrollDatetimeDialog.getByRole("button", { name: "OK" }).click();
 
     const scrollPostPromise = page.waitForResponse(
@@ -296,10 +330,12 @@ test("学習記録を投稿できる", async ({ page }) => {
     await page.getByRole("button", { name: "投稿する" }).click();
     expect((await scrollPostPromise).ok()).toBeTruthy();
 
-    const overnightCard = page.locator("li").filter({ hasText: overnightTitle });
+    const overnightCard = page
+      .locator("li")
+      .filter({ hasText: overnightTitle });
     await expect(overnightCard.getByText("23:00-翌1:30")).toBeVisible();
   } finally {
-    await switchToAnalogStudyTimeInput(page);
+    await switchToScrollStudyTimeInput(page);
   }
 });
 

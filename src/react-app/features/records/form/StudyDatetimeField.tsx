@@ -115,6 +115,10 @@ const overlayPosition = {
   collisionAvoidance: { side: "shift" as const, align: "shift" as const },
 };
 
+/** 日付を少し狭め、開始・終了の時刻欄は同じ幅。ダイアログ幅でも「翌10:00」が収まる。 */
+const studyTimeGridClass =
+  "grid grid-cols-[minmax(0,3.5fr)_minmax(0,3.05fr)_auto_minmax(0,3.05fr)] items-center gap-2";
+
 function formatDateTriggerLabel(date: string): string {
   const [year, month, day] = date.split("-");
   return `${year}/${month}/${day}`;
@@ -373,72 +377,102 @@ export default function StudyDatetimeField({
 
           <div className="flex flex-col gap-2">
             {isScrollInput ? (
-              <div className="flex flex-col gap-2">
-                <span className="text-left text-sm font-medium">学習日時</span>
-                <Input
-                  id={`${idPrefix}-scroll-start`}
-                  type="datetime-local"
-                  step={60}
-                  className="w-full"
-                  value={timesReady ? draftDatetimeLocal : ""}
-                  onChange={(event) => {
-                    const parsed = parseRecordDatetime(event.target.value);
-                    if (!parsed) return;
-                    setDraft((current) =>
-                      withEndFromDuration(current, {
-                        date: parsed.date,
-                        startHour: parsed.hour,
-                        startMinute: parsed.minute,
-                      }),
-                    );
-                  }}
-                />
-                {setsTimeRange ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm">～</span>
-                    {endClockSpansNextDay(draft.endDisplayHour) ? (
-                      <span className="text-sm">翌</span>
-                    ) : null}
-                    <Input
-                      id={`${idPrefix}-scroll-end`}
-                      type="time"
-                      step={60}
-                      className="w-auto"
-                      aria-label="終了時刻"
-                      value={clockTimeInputValue(
-                        draft.endClockHour,
-                        draft.endClockMinute,
-                      )}
-                      onChange={(event) => {
-                        const clock = parseClockTimeInputValue(
-                          event.target.value,
-                        );
-                        if (!clock) return;
-                        setDraft((current) =>
-                          withEndFromDuration(current, {
-                            durationMinutes: durationFromStartAndEndClock(
-                              current.startHour,
-                              current.startMinute,
-                              clock.hour,
-                              clock.minute,
-                            ),
-                          }),
-                        );
-                      }}
-                    />
-                  </div>
-                ) : null}
-              </div>
+              <>
+                <div className={cn(studyTimeGridClass, "text-left text-sm")}>
+                  <span className="font-medium">学習日時</span>
+                  <span></span>
+                  <span></span>
+                  <span></span>
+                </div>
+                <div className={studyTimeGridClass}>
+                  <Input
+                    id={`${idPrefix}-scroll-date`}
+                    type="date"
+                    aria-label="学習日"
+                    className="w-full min-w-0"
+                    value={draft.date}
+                    onChange={(event) => {
+                      const nextDate = event.target.value;
+                      if (!isRecordDateString(nextDate)) return;
+                      setDraft((current) => ({ ...current, date: nextDate }));
+                    }}
+                  />
+                  <Input
+                    id={`${idPrefix}-scroll-start`}
+                    type="time"
+                    step={60}
+                    aria-label="開始時刻"
+                    className="w-full min-w-0"
+                    value={clockTimeInputValue(
+                      draft.startHour,
+                      draft.startMinute,
+                    )}
+                    onChange={(event) => {
+                      const clock = parseClockTimeInputValue(
+                        event.target.value,
+                      );
+                      if (!clock) return;
+                      setDraft((current) =>
+                        withEndFromDuration(current, {
+                          startHour: clock.hour,
+                          startMinute: clock.minute,
+                        }),
+                      );
+                    }}
+                  />
+                  {setsTimeRange ? (
+                    <>
+                      <span className="text-center text-sm whitespace-nowrap">
+                        {endClockSpansNextDay(draft.endDisplayHour)
+                          ? "～翌"
+                          : "～"}
+                      </span>
+                      <Input
+                        id={`${idPrefix}-scroll-end`}
+                        type="time"
+                        step={60}
+                        aria-label="終了時刻"
+                        className="w-full min-w-0"
+                        value={clockTimeInputValue(
+                          draft.endClockHour,
+                          draft.endClockMinute,
+                        )}
+                        onChange={(event) => {
+                          const clock = parseClockTimeInputValue(
+                            event.target.value,
+                          );
+                          if (!clock) return;
+                          setDraft((current) =>
+                            withEndFromDuration(current, {
+                              durationMinutes: durationFromStartAndEndClock(
+                                current.startHour,
+                                current.startMinute,
+                                clock.hour,
+                                clock.minute,
+                              ),
+                            }),
+                          );
+                        }}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <span></span>
+                      <span></span>
+                    </>
+                  )}
+                </div>
+              </>
             ) : (
               <>
-                <div className="grid grid-cols-[minmax(0,4fr)_minmax(0,2.75fr)_minmax(0,0.5fr)_minmax(0,2.75fr)] gap-2 text-left text-sm">
+                <div className={cn(studyTimeGridClass, "text-left text-sm")}>
                   <span className="font-medium">学習日時</span>
                   <span></span>
                   <span></span>
                   <span></span>
                 </div>
 
-                <div className="grid grid-cols-[minmax(0,4fr)_minmax(0,2.75fr)_minmax(0,0.5fr)_minmax(0,2.75fr)] gap-2">
+                <div className={studyTimeGridClass}>
                   <Popover
                     open={openPicker === "date"}
                     onOpenChange={togglePicker("date")}
