@@ -115,9 +115,9 @@ const overlayPosition = {
   collisionAvoidance: { side: "shift" as const, align: "shift" as const },
 };
 
-/** 日付は時刻欄より少し狭い。開始と終了は同じ幅。～の左右は列間の gap だけ。 */
+/** 日付を広く、開始と終了の時刻は同じ狭い幅。～の左右は列間の gap だけ。 */
 const studyTimeGridClass =
-  "grid grid-cols-[minmax(0,3.5fr)_minmax(0,3.1fr)_auto_minmax(0,3.1fr)] items-center gap-2 text-left text-sm";
+  "grid grid-cols-[minmax(0,2fr)_minmax(6.25rem,1.2fr)_auto_minmax(6.25rem,1.2fr)] items-center gap-2 text-left text-sm";
 
 function formatDateTriggerLabel(date: string): string {
   const [year, month, day] = date.split("-");
