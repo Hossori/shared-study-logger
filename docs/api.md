@@ -7,8 +7,9 @@
 | GET | `/api/` | 不要 | ヘルス（`{ name: "Cloudflare" }`。セッションは不要。`X-Client-Api-Version` は必要） |
 | POST | `/api/auth/login` | 不要 | ログイン（email/password検証、セッションCookie発行） |
 | POST | `/api/auth/logout` | 必要 | ログアウト（KVセッション削除、Cookieクリア） |
-| GET | `/api/auth/me` | 必要 | ログイン中ユーザー情報取得（`bio` / `avatarKey` / `role` 含む） |
+| GET | `/api/auth/me` | 必要 | ログイン中ユーザー情報取得（`bio` / `avatarKey` / `role` / `timeInputMode` 含む） |
 | PATCH | `/api/auth/me` | 必要 | プロフィール更新（`displayName` / `bio` / `avatarKey`） |
+| PATCH | `/api/auth/preferences` | 必要 | ユーザー設定更新（`timeInputMode`: `scroll` \| `analog`） |
 | POST | `/api/auth/password` | 必要 | パスワード変更（現在のパスワード検証 + PBKDF2再ハッシュ） |
 | GET | `/api/users/:userId` | 必要 | 公開プロフィール取得（`displayName` / `bio` / `avatarKey`。email なし） |
 | GET | `/api/groups` | 必要 | 自分が所属するグループ一覧 |
@@ -38,7 +39,7 @@
 ## requireAuth の適用箇所
 
 認証必須の適用箇所: `src/worker/index.ts` で `/api/groups/*` 全体に `requireAuth` を一括適用し、
-`/api/auth/logout`・`/me`・`PATCH /me`・`POST /password`、`/api/users/:userId`、
+`/api/auth/logout`・`/me`・`PATCH /me`・`PATCH /preferences`・`POST /password`、`/api/users/:userId`、
 `/api/push/subscribe`、`/api/notifications`、`/api/admin/users`、`/api/admin/groups`、
 `/api/admin/notifications` は各ルートファイル内で
 個別に `requireAuth` を適用している。
@@ -79,7 +80,7 @@ API互換性を壊すリリースでは、同ファイルの
 `GET` レスポンスの `studyDatetime` は常に ISO 8601 文字列（NOT NULL）。
 `POST` / `PATCH` リクエストの `studyDatetime` は ISO 8601 または `null`（未指定・クリア）。
 未指定作成時およびクリア更新時はサーバが `created_at` と同じ時刻を `study_datetime` に保存する。
-`durationMinutes` は 5 分刻み（5〜1435、最大 23 時間 55 分）または `null`（終了時間なし）。
+`durationMinutes` は 1〜1439（最大 23 時間 59 分）の任意の整数分、または `null`（終了時間なし）。
 
 **検証（POST / PATCH 共通）**
 

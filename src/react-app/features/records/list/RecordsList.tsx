@@ -18,7 +18,7 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useDeleteRecordMutation, useRecordsQuery } from "../api/useRecords";
-import { type StudyRecord } from "@shared/schemas";
+import { type StudyRecord, type TimeInputMode } from "@shared/schemas";
 import { groupsListQueryOptions } from "@/lib/groupsListQuery";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -313,11 +313,13 @@ function NoGroupContent({
 function GroupRecordsContent({
   groupId,
   currentUserId,
+  timeInputMode,
   toolbarStart,
   onOpenPost,
 }: {
   groupId: string;
   currentUserId: string;
+  timeInputMode: TimeInputMode;
   toolbarStart?: ReactNode;
   onOpenPost: () => void;
 }) {
@@ -535,6 +537,7 @@ function GroupRecordsContent({
       <EditRecordModal
         key={editSession}
         groupId={groupId}
+        timeInputMode={timeInputMode}
         record={editingRecord}
         open={editingRecord !== null}
         onClose={() => setEditingRecord(null)}
@@ -546,11 +549,13 @@ function GroupRecordsContent({
 export default function RecordsList({
   groupId,
   currentUserId,
+  timeInputMode,
   toolbarStart,
   fabHost = null,
 }: {
   groupId: string | null;
   currentUserId: string;
+  timeInputMode: TimeInputMode;
   toolbarStart?: ReactNode;
   fabHost?: HTMLElement | null;
 }) {
@@ -573,6 +578,7 @@ export default function RecordsList({
         key={groupId}
         groupId={groupId}
         currentUserId={currentUserId}
+        timeInputMode={timeInputMode}
         toolbarStart={toolbarStart}
         onOpenPost={openPost}
       />
@@ -586,6 +592,7 @@ export default function RecordsList({
         <>
           <PostRecordModal
             groupId={groupId}
+            timeInputMode={timeInputMode}
             open={postOpen}
             onClose={closePost}
           />

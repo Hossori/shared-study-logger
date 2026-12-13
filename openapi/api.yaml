@@ -101,6 +101,30 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /api/auth/preferences:
+    patch:
+      operationId: patchAuthPreferences
+      summary: ユーザー設定更新（時刻入力 UI）
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAuthPreferencesRequest"
+      responses:
+        "200":
+          description: 更新後ユーザー
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
   /api/auth/password:
     post:
       operationId: postAuthPassword
@@ -720,9 +744,14 @@ components:
 
     DurationMinutes:
       type: integer
-      minimum: 5
-      maximum: 1435
-      multipleOf: 5
+      minimum: 1
+      maximum: 1439
+
+    TimeInputMode:
+      type: string
+      enum:
+        - scroll
+        - analog
 
     AvatarKey:
       type: string
@@ -792,6 +821,7 @@ components:
         - role
         - bio
         - avatarKey
+        - timeInputMode
         - createdAt
       properties:
         id:
@@ -810,6 +840,8 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/AvatarKey"
+        timeInputMode:
+          $ref: "#/components/schemas/TimeInputMode"
         createdAt:
           $ref: "#/components/schemas/Timestamp"
 
@@ -861,6 +893,14 @@ components:
       properties:
         user:
           $ref: "#/components/schemas/PublicUser"
+
+    UpdateAuthPreferencesRequest:
+      type: object
+      required:
+        - timeInputMode
+      properties:
+        timeInputMode:
+          $ref: "#/components/schemas/TimeInputMode"
 
     UpdateProfileRequest:
       type: object

@@ -1,6 +1,6 @@
 /**
  * 認証関連API（`GET /api/auth/me`, `POST /api/auth/login`, `POST /api/auth/logout`,
- * `PATCH /api/auth/me`, `POST /api/auth/password`）を TanStack Queryで扱うフック。
+ * `PATCH /api/auth/me`, `PATCH /api/auth/preferences`, `POST /api/auth/password`）を TanStack Queryで扱うフック。
  */
 import {
   useMutation,
@@ -14,6 +14,7 @@ import {
   UserResponseSchema,
   type ChangePasswordRequest,
   type LoginRequest,
+  type UpdateAuthPreferencesRequest,
   type UpdateProfileRequest,
   type User,
 } from "@shared/schemas";
@@ -129,6 +130,21 @@ export function useUpdateProfileMutation() {
         // ログインユーザーのプロフィール情報をstaleにマーク
         queryKey: userQueryKeys.detail(user.id),
       });
+    },
+  });
+}
+
+/**
+ * 時刻入力 UI 設定を更新する。
+ */
+export function useUpdateTimeInputModeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateAuthPreferencesRequest) =>
+      apiPatch("/api/auth/preferences", UserResponseSchema, input),
+    onSuccess: async ({ user }) => {
+      queryClient.setQueryData(authQueryKeys.me, user);
+      await queryClient.invalidateQueries({ queryKey: authQueryKeys.me });
     },
   });
 }

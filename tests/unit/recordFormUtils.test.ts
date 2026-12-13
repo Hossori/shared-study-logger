@@ -14,7 +14,9 @@ import {
   formatRecordDatetime,
   formatStudyDatetimeLabel,
   getDurationBadgeTier,
+  isCommittedStudyDatetimeInFuture,
   isRecordDateString,
+  isStudyDatetimeInFuture,
   localDateToRecordDateString,
   parseDatetimeLocalToIso,
   parseRecordDatetime,
@@ -38,13 +40,13 @@ describe("recordFormUtils", () => {
     expect(toDatetimeLocalString("bad")).toBe("");
   });
 
-  it("toDatetimeLocalString snaps minutes to 5-minute steps", () => {
+  it("toDatetimeLocalString does not snap minutes", () => {
     expect(
       toDatetimeLocalString(new Date(2026, 7, 1, 9, 2, 0).toISOString()),
-    ).toBe("2026-08-01T09:00");
+    ).toBe("2026-08-01T09:02");
     expect(
       toDatetimeLocalString(new Date(2026, 7, 1, 9, 58, 0).toISOString()),
-    ).toBe("2026-08-01T10:00");
+    ).toBe("2026-08-01T09:58");
   });
 
   it("recordDateStringToLocalDate and localDateToRecordDateString round-trip", () => {
@@ -80,7 +82,7 @@ describe("recordFormUtils", () => {
     expect(formatDurationMinutes(10)).toBe("10分");
     expect(formatDurationMinutes(60)).toBe("1時間");
     expect(formatDurationMinutes(90)).toBe("1時間30分");
-    expect(formatDurationMinutes(1435)).toBe("23時間55分");
+    expect(formatDurationMinutes(1439)).toBe("23時間59分");
   });
 
   it("getDurationBadgeTier maps minutes to tier boundaries", () => {
@@ -99,7 +101,28 @@ describe("recordFormUtils", () => {
   it("formatClockTime uses unpadded hours and 2-digit minutes", () => {
     expect(formatClockTime(0, 0)).toBe("0:00");
     expect(formatClockTime(23, 30)).toBe("23:30");
-    expect(formatClockTime(25, 0)).toBe("25:00");
+    expect(formatClockTime(24, 0)).toBe("翌0:00");
+    expect(formatClockTime(25, 30)).toBe("翌1:30");
+  });
+
+  it("isStudyDatetimeInFuture detects start or end after now", () => {
+    const now = new Date(2026, 11, 28, 12, 0);
+    expect(
+      isStudyDatetimeInFuture("2026-12-28", 13, 0, null, now),
+    ).toBe(true);
+    expect(
+      isStudyDatetimeInFuture("2026-12-28", 11, 0, 90, now),
+    ).toBe(true);
+    expect(
+      isStudyDatetimeInFuture("2026-12-28", 12, 0, null, now),
+    ).toBe(false);
+    expect(
+      isCommittedStudyDatetimeInFuture(
+        "2026-12-28T13:00",
+        null,
+        now,
+      ),
+    ).toBe(true);
   });
 
   it("addDurationToClock wraps past midnight as 24h overflow", () => {
@@ -117,7 +140,7 @@ describe("recordFormUtils", () => {
   it("formatStudyDatetimeLabel shows range when duration is set", () => {
     const iso = new Date(2026, 11, 28, 23, 30).toISOString();
     expect(formatStudyDatetimeLabel(iso, 90)).toBe(
-      "2026年12月28日(月) 23:30-25:00",
+      "2026年12月28日(月) 23:30-翌1:00",
     );
   });
 
@@ -162,7 +185,7 @@ describe("recordFormUtils", () => {
         updatedAt: createdAt,
         reactions: [],
       }),
-    ).toBe("2026年12月28日(月) 23:30-25:00");
+    ).toBe("2026年12月28日(月) 23:30-翌1:00");
   });
 
   it("shouldShowDurationBadge requires positive duration", () => {
@@ -203,15 +226,15 @@ describe("recordFormUtils", () => {
     expect(durationFromStartAndEndClock(0, 0, 12, 0)).toBe(720);
   });
 
-  it("durationFromStartAndEndClock clamps to 23 hours 55 minutes", () => {
-    expect(durationFromStartAndEndClock(0, 0, 23, 59)).toBe(1435);
+  it("durationFromStartAndEndClock clamps to 23 hours 59 minutes", () => {
+    expect(durationFromStartAndEndClock(0, 0, 23, 59)).toBe(1439);
   });
 
   it("clampDurationDraft keeps zero and clamps to max", () => {
     expect(clampDurationDraft(0, -5)).toBe(0);
     expect(clampDurationDraft(0, 5)).toBe(5);
-    expect(clampDurationDraft(1430, 10)).toBe(1435);
-    expect(clampDurationDraft(1435, 5)).toBe(1435);
+    expect(clampDurationDraft(1430, 10)).toBe(1439);
+    expect(clampDurationDraft(1439, 5)).toBe(1439);
   });
 
   it("buildRecordFormSource clears duration when datetime is unset", () => {
@@ -419,17 +442,17 @@ describe("recordFormUtils", () => {
     ).toBe(true);
     expect(
       UpdateRecordFormSchema.safeParse(
-        buildRecordFormSource({ ...base, durationMinutes: 1435 }),
+        buildRecordFormSource({ ...base, durationMinutes: 1439 }),
+      ).success,
+    ).toBe(true);
+    expect(
+      UpdateRecordFormSchema.safeParse(
+        buildRecordFormSource({ ...base, durationMinutes: 7 }),
       ).success,
     ).toBe(true);
     expect(
       UpdateRecordFormSchema.safeParse(
         buildRecordFormSource({ ...base, durationMinutes: 1440 }),
-      ).success,
-    ).toBe(false);
-    expect(
-      UpdateRecordFormSchema.safeParse(
-        buildRecordFormSource({ ...base, durationMinutes: 7 }),
       ).success,
     ).toBe(false);
     expect(

@@ -29,7 +29,7 @@ app.get("/api/", (c) =>
 );
 
 // 認証不要: GET /api/、POST /api/auth/login、GET /api/push/vapid-public-key。
-// それ以外の /api/auth/*（logout, me, PATCH /me, POST /password）と /api/push/subscribe、
+// それ以外の /api/auth/*（logout, me, PATCH /me, PATCH /preferences, POST /password）と /api/push/subscribe、
 // /api/users/*、/api/notifications、/api/admin/* は各ルートファイル内で
 // requireAuth を個別に適用し、/api/groups 以下は丸ごと requireAuth 必須にする。
 // /api/admin/* はさらに requireAdmin（USER は 403）。

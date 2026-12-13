@@ -21,7 +21,9 @@
 
 `GET /api/auth/me` が 5xx などで失敗したときは未ログイン扱いにせず、ガードのエラー画面から再試行する（[routing.md](routing.md)）。
 
-プロフィール: `PATCH /api/auth/me`。パスワード: `POST /api/auth/password`（現在のパスワード検証のうえ再ハッシュ）。
+プロフィール: `PATCH /api/auth/me`。時刻入力 UI（`scroll` / `analog`）: `PATCH /api/auth/preferences`（既定 `scroll`）。パスワード: `POST /api/auth/password`（現在のパスワード検証のうえ再ハッシュ）。
+
+ヘッダのプロフィールメニューに「設定」（`/settings`）。学習日時ダイアログの時刻 UI は `timeInputMode` に従う。
 
 ## 変更するとき
 

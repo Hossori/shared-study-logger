@@ -20,8 +20,8 @@ import {
   createStudyRecordRequestTitleMax,
   DurationMinutes as DurationMinutesSchemaGen,
   DurationMinutesMax,
-  DurationMinutesMin,
-  DurationMinutesMultipleOf,
+  TimeInputMode as TimeInputModeSchemaGen,
+  UpdateAuthPreferencesRequest as UpdateAuthPreferencesRequestSchemaGen,
   Group as GroupSchemaGen,
   GroupMember as GroupMemberSchemaGen,
   GroupMembersResponse as GroupMembersResponseSchemaGen,
@@ -121,6 +121,16 @@ export type UpdateProfileRequest = z.infer<typeof UpdateProfileRequestSchema>;
 /** POST /api/auth/password — パスワード変更 */
 export const ChangePasswordRequestSchema = ChangePasswordRequestSchemaGen;
 export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequestSchema>;
+
+export const TimeInputModeSchema = TimeInputModeSchemaGen;
+export type TimeInputMode = z.infer<typeof TimeInputModeSchema>;
+
+/** PATCH /api/auth/preferences — 時刻入力 UI 設定 */
+export const UpdateAuthPreferencesRequestSchema =
+  UpdateAuthPreferencesRequestSchemaGen;
+export type UpdateAuthPreferencesRequest = z.infer<
+  typeof UpdateAuthPreferencesRequestSchema
+>;
 
 // ---- グループ ---------------------------------------------------------------
 
@@ -229,9 +239,8 @@ export type RecordReactionsResponse = z.infer<
 
 // ---- 学習記録 ---------------------------------------------------------------
 
-/** 学習時間（分）。任意項目。UI は 5 分刻み。上限は 23 時間 55 分。 */
-export const DURATION_MINUTES_STEP = DurationMinutesMultipleOf;
-export const DURATION_MINUTES_MIN = DurationMinutesMin;
+/** 学習時間（分）。任意項目。1〜1439（最大 23 時間 59 分）。 */
+export const DURATION_MINUTES_MIN = 1;
 export const DURATION_MINUTES_MAX = DurationMinutesMax;
 
 export const RECORD_TITLE_MAX = createStudyRecordRequestTitleMax;

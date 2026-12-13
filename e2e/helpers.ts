@@ -101,15 +101,10 @@ export async function fillStudyDatetime(
   await dateButton.click();
   await expect(datePicker).toBeHidden();
 
-  const startTrigger = dialog.locator(`#${idPrefix}-startTime`);
-  if ((await startTrigger.getAttribute("aria-expanded")) !== "true") {
-    await startTrigger.click();
-  }
-  const startPicker = page.locator(`#${idPrefix}-start-time-picker`);
-  await expect(startPicker).toBeVisible();
-  await startPicker.locator(`#${idPrefix}-start-hour-${hour}`).click();
-  await startPicker.locator(`#${idPrefix}-start-minute-${minute}`).click();
-  await expect(startPicker).toBeHidden();
+  const startInput = dialog.locator(`#${idPrefix}-startTime`);
+  await startInput.fill(
+    `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
+  );
 }
 
 export async function setStudyDurationFromPicker(

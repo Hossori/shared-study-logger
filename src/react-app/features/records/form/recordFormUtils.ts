@@ -8,8 +8,6 @@ import {
   UpdateStudyRecordRequestSchema,
 } from "@shared/schemas";
 import type { StudyRecord } from "@shared/schemas";
-import { applyClockMinuteSnap } from "./analogClockUtils";
-
 export interface RecordFormValues {
   /** ダイアログ用のローカル日時（YYYY-MM-DDTHH:mm）。空は未指定。 */
   studyDatetime: string;
@@ -47,17 +45,16 @@ function partsFromDate(date: Date): RecordDatetimeParts {
   };
 }
 
-/** ISO 日時を datetime-local 用のローカル文字列に変換。分は 5 分刻み。 */
+/** ISO 日時を datetime-local 用のローカル文字列に変換。 */
 export function toDatetimeLocalString(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  const snapped = applyClockMinuteSnap(date);
-  const parts = partsFromDate(snapped);
+  const parts = partsFromDate(date);
   return formatRecordDatetime(parts.date, parts.hour, parts.minute);
 }
 
 export function nowRecordDatetimeParts(): RecordDatetimeParts {
-  return partsFromDate(applyClockMinuteSnap(new Date()));
+  return partsFromDate(new Date());
 }
 
 export function isRecordDateString(date: string): boolean {
@@ -143,9 +140,46 @@ export const DURATION_BADGE_TIER_CLASS: Record<DurationBadgeTier, string> = {
   h10plus: "bg-duration-badge-h10plus text-duration-badge-h10plus-foreground",
 };
 
-/** 時刻表示（時はゼロ埋めなし、分は 2 桁）。 */
+/** 時刻表示（時はゼロ埋めなし、分は 2 桁）。24 時以降は「翌」付き。 */
 export function formatClockTime(hour: number, minute: number): string {
+  if (hour >= 24) {
+    return `翌${hour - 24}:${String(minute).padStart(2, "0")}`;
+  }
   return `${hour}:${String(minute).padStart(2, "0")}`;
+}
+
+/** 学習開始または（時間帯の）終了が現在より後なら true。等しい場合は false。 */
+export function isStudyDatetimeInFuture(
+  date: string,
+  startHour: number,
+  startMinute: number,
+  durationMinutes: number | null,
+  now: Date,
+): boolean {
+  if (!isRecordDateString(date)) return false;
+  const start = recordDateStringToLocalDate(date);
+  start.setHours(startHour, startMinute, 0, 0);
+  if (start.getTime() > now.getTime()) return true;
+  if (durationMinutes == null || durationMinutes <= 0) return false;
+  const endMs = start.getTime() + durationMinutes * 60_000;
+  return endMs > now.getTime();
+}
+
+/** 確定済み datetime-local と学習時間から未来判定。 */
+export function isCommittedStudyDatetimeInFuture(
+  studyDatetimeLocal: string,
+  durationMinutes: number | null,
+  now: Date,
+): boolean {
+  const parsed = parseRecordDatetime(studyDatetimeLocal);
+  if (!parsed) return false;
+  return isStudyDatetimeInFuture(
+    parsed.date,
+    parsed.hour,
+    parsed.minute,
+    durationMinutes,
+    now,
+  );
 }
 
 /** 日付 + 曜日（例: 2026年12月28日(月)）。 */

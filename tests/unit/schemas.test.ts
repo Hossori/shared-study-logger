@@ -113,7 +113,7 @@ describe("CreateStudyRecordRequestSchema", () => {
 		expect(result.success).toBe(true);
 	});
 
-	it("accepts optional durationMinutes in 5-minute steps", () => {
+	it("accepts optional durationMinutes from 1 through 1439", () => {
 		expect(
 			CreateStudyRecordRequestSchema.safeParse({
 				studyDatetime: "2026-08-01T12:00:00.000Z",
@@ -146,17 +146,24 @@ describe("CreateStudyRecordRequestSchema", () => {
 			CreateStudyRecordRequestSchema.safeParse({
 				studyDatetime: "2026-08-01T12:00:00.000Z",
 				title: "数学",
-				durationMinutes: 1435,
+				durationMinutes: 7,
 			}).success,
 		).toBe(true);
-	});
-
-	it("rejects durationMinutes that are not 5-minute steps", () => {
 		expect(
 			CreateStudyRecordRequestSchema.safeParse({
 				studyDatetime: "2026-08-01T12:00:00.000Z",
 				title: "数学",
-				durationMinutes: 7,
+				durationMinutes: 1439,
+			}).success,
+		).toBe(true);
+	});
+
+	it("rejects durationMinutes outside 1..1439", () => {
+		expect(
+			CreateStudyRecordRequestSchema.safeParse({
+				studyDatetime: "2026-08-01T12:00:00.000Z",
+				title: "数学",
+				durationMinutes: -1,
 			}).success,
 		).toBe(false);
 		expect(
@@ -296,6 +303,7 @@ describe("UserSchema", () => {
 		role: "ADMIN",
 		bio: null,
 		avatarKey: null,
+		timeInputMode: "scroll",
 		createdAt: "2026-08-01T00:00:00.000Z",
 	};
 
@@ -323,6 +331,7 @@ describe("UserSchema", () => {
 				displayName: validUser.displayName,
 				bio: validUser.bio,
 				avatarKey: validUser.avatarKey,
+				timeInputMode: validUser.timeInputMode,
 				createdAt: validUser.createdAt,
 			}).success,
 		).toBe(false);
@@ -491,16 +500,17 @@ const USER_A = "00000000-0000-4000-a000-00000000000a";
 const USER_B = "00000000-0000-4000-a000-00000000000b";
 
 describe("DurationMinutesSchema", () => {
-	it("accepts 5-minute steps from 5 through 1435", () => {
-		expect(DurationMinutesSchema.safeParse(5).success).toBe(true);
+	it("accepts integers from 1 through 1439", () => {
+		expect(DurationMinutesSchema.safeParse(1).success).toBe(true);
+		expect(DurationMinutesSchema.safeParse(7).success).toBe(true);
 		expect(DurationMinutesSchema.safeParse(60).success).toBe(true);
-		expect(DurationMinutesSchema.safeParse(1435).success).toBe(true);
+		expect(DurationMinutesSchema.safeParse(1439).success).toBe(true);
 	});
 
-	it("rejects values outside the step and range", () => {
+	it("rejects values outside the range", () => {
 		expect(DurationMinutesSchema.safeParse(0).success).toBe(false);
-		expect(DurationMinutesSchema.safeParse(6).success).toBe(false);
 		expect(DurationMinutesSchema.safeParse(1440).success).toBe(false);
+		expect(DurationMinutesSchema.safeParse(-1).success).toBe(false);
 	});
 });
 

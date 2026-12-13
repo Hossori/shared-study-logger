@@ -5,6 +5,7 @@ export {
   useLogoutMutation,
   useMeQuery,
   useUpdateProfileMutation,
+  useUpdateTimeInputModeMutation,
 } from "./api/useAuth";
 export { clearUserScopedQueries } from "./api/sessionCache";
 export { handleSessionExpired } from "./handleSessionExpired";

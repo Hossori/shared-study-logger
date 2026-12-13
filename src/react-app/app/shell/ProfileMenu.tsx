@@ -94,6 +94,9 @@ export default function ProfileMenu({ user }: ProfileMenuProps) {
           <DropdownMenuItem render={<Link to={`/users/${user.id}`} />}>
             マイページ
           </DropdownMenuItem>
+          <DropdownMenuItem render={<Link to="/settings" />}>
+            設定
+          </DropdownMenuItem>
           {isAdmin(user) ? (
             <>
               <DropdownMenuItem render={<Link to="/admin/groups" />}>
