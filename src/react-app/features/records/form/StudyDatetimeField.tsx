@@ -156,10 +156,6 @@ function ScrollTimeInput({
           翌
         </span>
       ) : null}
-      <Clock
-        className="text-muted-foreground pointer-events-none absolute top-1/2 right-1 size-3.5 -translate-y-1/2"
-        aria-hidden
-      />
       <input
         id={id}
         type="time"
@@ -173,6 +169,10 @@ function ScrollTimeInput({
           if (!parsed) return;
           onChange(parsed.hour, parsed.minute);
         }}
+      />
+      <Clock
+        className="text-muted-foreground pointer-events-none absolute top-1/2 right-1 z-10 size-3.5 -translate-y-1/2"
+        aria-hidden
       />
     </div>
   );
