@@ -115,9 +115,9 @@ const overlayPosition = {
   collisionAvoidance: { side: "shift" as const, align: "shift" as const },
 };
 
-/** 日付は時刻欄より少し狭い。開始と終了は同じ幅。列幅は状態で変えない。 */
+/** 日付は時刻欄より少し狭い。開始と終了は同じ幅。～の左右は列間の gap だけ。 */
 const studyTimeGridClass =
-  "grid grid-cols-[minmax(0,3.5fr)_minmax(0,3.1fr)_2.5rem_minmax(0,3.1fr)] items-center gap-2 text-left text-sm";
+  "grid grid-cols-[minmax(0,3.5fr)_minmax(0,3.1fr)_auto_minmax(0,3.1fr)] items-center gap-2 text-left text-sm";
 
 function formatDateTriggerLabel(date: string): string {
   const [year, month, day] = date.split("-");
@@ -422,38 +422,49 @@ export default function StudyDatetimeField({
                   />
                   {setsTimeRange ? (
                     <>
-                      <span className="text-center text-sm whitespace-nowrap">
-                        {endClockSpansNextDay(draft.endDisplayHour)
-                          ? "～翌"
-                          : "～"}
-                      </span>
-                      <Input
-                        id={`${idPrefix}-scroll-end`}
-                        type="time"
-                        step={60}
-                        aria-label="終了時刻"
-                        className="w-full min-w-0 text-sm"
-                        value={clockTimeInputValue(
-                          draft.endClockHour,
-                          draft.endClockMinute,
-                        )}
-                        onChange={(event) => {
-                          const clock = parseClockTimeInputValue(
-                            event.target.value,
-                          );
-                          if (!clock) return;
-                          setDraft((current) =>
-                            withEndFromDuration(current, {
-                              durationMinutes: durationFromStartAndEndClock(
-                                current.startHour,
-                                current.startMinute,
-                                clock.hour,
-                                clock.minute,
-                              ),
-                            }),
-                          );
-                        }}
-                      />
+                      <span className="text-center text-sm">～</span>
+                      <div className="relative min-w-0">
+                        {endClockSpansNextDay(draft.endDisplayHour) ? (
+                          <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm">
+                            翌
+                          </span>
+                        ) : null}
+                        <Input
+                          id={`${idPrefix}-scroll-end`}
+                          type="time"
+                          step={60}
+                          aria-label={
+                            endClockSpansNextDay(draft.endDisplayHour)
+                              ? "終了時刻 翌日"
+                              : "終了時刻"
+                          }
+                          className={cn(
+                            "w-full min-w-0 text-sm",
+                            endClockSpansNextDay(draft.endDisplayHour) &&
+                              "pl-8",
+                          )}
+                          value={clockTimeInputValue(
+                            draft.endClockHour,
+                            draft.endClockMinute,
+                          )}
+                          onChange={(event) => {
+                            const clock = parseClockTimeInputValue(
+                              event.target.value,
+                            );
+                            if (!clock) return;
+                            setDraft((current) =>
+                              withEndFromDuration(current, {
+                                durationMinutes: durationFromStartAndEndClock(
+                                  current.startHour,
+                                  current.startMinute,
+                                  clock.hour,
+                                  clock.minute,
+                                ),
+                              }),
+                            );
+                          }}
+                        />
+                      </div>
                     </>
                   ) : (
                     <>

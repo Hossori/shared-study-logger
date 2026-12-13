@@ -191,7 +191,8 @@ export async function fillStudyDatetimeScroll(
   if (endTime) {
     await dialog.locator(`#${idPrefix}-scroll-end`).fill(endTime);
     if (endTime < startTime) {
-      await expect(dialog.getByText("～翌", { exact: true })).toBeVisible();
+      await expect(dialog.getByText("翌", { exact: true })).toBeVisible();
+      await expect(dialog.getByLabel("終了時刻 翌日")).toBeVisible();
     }
   }
 }
