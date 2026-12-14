@@ -134,6 +134,10 @@ interface DefaultTimeInputProps {
   onChange: (hour: number, minute: number) => void;
 }
 
+function timeFaceClassName(showNextDay: boolean): string {
+  return cn("min-w-0", showNextDay ? "w-[6.5rem]" : "w-[5.25rem]");
+}
+
 function DefaultTimeInput({
   id,
   hour,
@@ -144,39 +148,37 @@ function DefaultTimeInput({
   onChange,
 }: DefaultTimeInputProps) {
   const showNextDay = displayHour >= 24;
+  const label = formatClockTime(showNextDay ? displayHour : hour, minute);
   return (
-    <div className="relative min-w-0">
+    <div className={cn("relative", timeFaceClassName(showNextDay))}>
+      <PickerComboboxTrigger
+        id={`${id}-face`}
+        open={false}
+        icon={Clock}
+        aria-label={ariaLabel}
+        aria-controls={`${id}-picker`}
+        aria-hidden
+        tabIndex={-1}
+        className="pointer-events-none w-full"
+        truncateLabel={false}
+        disabled={disabled}
+      >
+        {label}
+      </PickerComboboxTrigger>
       <Input
         id={id}
         type="time"
         lang="ja"
         step={60}
         disabled={disabled}
-        aria-label={showNextDay ? `翌${ariaLabel}` : ariaLabel}
+        aria-label={`${ariaLabel} ${label}`}
         value={toNativeTimeValue(hour, minute)}
-        className={cn(
-          "tabular-nums",
-          "pr-7",
-          showNextDay && "pl-6",
-          "[&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-y-0 [&::-webkit-calendar-picker-indicator]:right-0 [&::-webkit-calendar-picker-indicator]:w-7 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0",
-        )}
+        className="absolute inset-0 z-10 cursor-pointer opacity-0"
         onChange={(event) => {
           const parsed = parseNativeTimeValue(event.target.value);
           if (!parsed) return;
           onChange(parsed.hour, parsed.minute);
         }}
-      />
-      {showNextDay ? (
-        <span
-          className="text-muted-foreground pointer-events-none absolute top-1/2 left-2 z-10 -translate-y-1/2 text-xs leading-none"
-          aria-hidden
-        >
-          翌
-        </span>
-      ) : null}
-      <Clock
-        className="text-muted-foreground pointer-events-none absolute top-1/2 right-2 z-10 size-4 -translate-y-1/2"
-        aria-hidden
       />
     </div>
   );
@@ -407,7 +409,7 @@ export default function StudyDatetimeField({
 
       <Dialog open={dialogOpen} onOpenChange={handleDialogOpenChange}>
         <DialogContent
-          className="max-w-sm px-3"
+          className="max-w-sm"
           overlay={{ forceRender: true }}
         >
           <DialogHeader>
@@ -445,7 +447,7 @@ export default function StudyDatetimeField({
               ) : null}
             </div>
 
-            <div className="grid min-w-0 grid-cols-[minmax(7.5rem,1.15fr)_minmax(0,1fr)_auto_minmax(0,1.05fr)] items-center gap-0.5">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-2">
               <Popover
                 open={openPicker === "date"}
                 onOpenChange={togglePicker("date")}
@@ -460,7 +462,7 @@ export default function StudyDatetimeField({
                       aria-label="学習日"
                       aria-controls={datePickerId}
                       aria-haspopup="dialog"
-                      className="min-w-0 px-2"
+                      className="min-w-0"
                       truncateLabel={false}
                     >
                       {formatDateTriggerLabel(draft.date)}
@@ -531,7 +533,7 @@ export default function StudyDatetimeField({
                         aria-label="開始時刻"
                         aria-controls={startPickerId}
                         aria-haspopup="dialog"
-                        className="min-w-0 overflow-x-hidden px-1 [&_svg]:size-3.5"
+                        className={timeFaceClassName(false)}
                         disabled={!timesReady}
                       >
                         {formatClockTime(draft.startHour, draft.startMinute)}
@@ -606,7 +608,9 @@ export default function StudyDatetimeField({
                             aria-label="終了時刻"
                             aria-controls={endPickerId}
                             aria-haspopup="dialog"
-                            className="min-w-0 overflow-x-hidden px-1 [&_svg]:size-3.5"
+                            className={timeFaceClassName(
+                              draft.endDisplayHour >= 24,
+                            )}
                             truncateLabel={false}
                             disabled={!timesReady}
                           >
