@@ -431,13 +431,9 @@ export default function StudyDatetimeField({
           </RadioGroup>
 
           <div className="flex min-w-0 flex-col gap-2 overflow-x-hidden">
-            <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-2 gap-y-1 text-left text-sm">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-left text-sm">
               <span className="shrink-0 font-medium">学習日時</span>
-              {draftFutureWarning ? (
-                <span className="min-w-0 flex-1 text-right">
-                  <FutureDatetimeWarning />
-                </span>
-              ) : null}
+              {draftFutureWarning ? <FutureDatetimeWarning /> : null}
             </div>
 
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_5.75rem_1rem_5.75rem] items-center gap-2">
