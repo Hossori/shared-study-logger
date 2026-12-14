@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldTitle } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import {
   Popover,
   PopoverContent,
@@ -90,9 +91,6 @@ const overlayPosition = {
   collisionAvoidance: { side: "shift" as const, align: "shift" as const },
 };
 
-const timeInputClassName =
-  "border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 relative h-9 w-full min-w-0 rounded-md border py-1 pr-6 pl-1.5 text-sm tabular-nums shadow-xs outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-y-0 [&::-webkit-calendar-picker-indicator]:right-0 [&::-webkit-calendar-picker-indicator]:w-6 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0";
-
 function toNativeTimeValue(hour: number, minute: number): string {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
@@ -147,31 +145,37 @@ function DefaultTimeInput({
 }: DefaultTimeInputProps) {
   const showNextDay = displayHour >= 24;
   return (
-    <div className="relative min-w-0 overflow-hidden">
-      {showNextDay ? (
-        <span
-          className="text-muted-foreground pointer-events-none absolute top-1/2 left-1.5 -translate-y-1/2 text-xs leading-none"
-          aria-hidden
-        >
-          翌
-        </span>
-      ) : null}
-      <input
+    <div className="relative min-w-0">
+      <Input
         id={id}
         type="time"
+        lang="ja"
         step={60}
         disabled={disabled}
         aria-label={showNextDay ? `翌${ariaLabel}` : ariaLabel}
         value={toNativeTimeValue(hour, minute)}
-        className={cn(timeInputClassName, showNextDay && "pl-5")}
+        className={cn(
+          "tabular-nums",
+          "pr-7",
+          showNextDay && "pl-6",
+          "[&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-y-0 [&::-webkit-calendar-picker-indicator]:right-0 [&::-webkit-calendar-picker-indicator]:w-7 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0",
+        )}
         onChange={(event) => {
           const parsed = parseNativeTimeValue(event.target.value);
           if (!parsed) return;
           onChange(parsed.hour, parsed.minute);
         }}
       />
+      {showNextDay ? (
+        <span
+          className="text-muted-foreground pointer-events-none absolute top-1/2 left-2 z-10 -translate-y-1/2 text-xs leading-none"
+          aria-hidden
+        >
+          翌
+        </span>
+      ) : null}
       <Clock
-        className="text-muted-foreground pointer-events-none absolute top-1/2 right-1 z-10 size-3.5 -translate-y-1/2"
+        className="text-muted-foreground pointer-events-none absolute top-1/2 right-2 z-10 size-4 -translate-y-1/2"
         aria-hidden
       />
     </div>
