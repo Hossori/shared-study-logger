@@ -134,10 +134,6 @@ interface DefaultTimeInputProps {
   onChange: (hour: number, minute: number) => void;
 }
 
-function timeFaceClassName(showNextDay: boolean): string {
-  return cn("min-w-0", showNextDay ? "w-[6.5rem]" : "w-[5.25rem]");
-}
-
 function DefaultTimeInput({
   id,
   hour,
@@ -150,7 +146,7 @@ function DefaultTimeInput({
   const showNextDay = displayHour >= 24;
   const label = formatClockTime(showNextDay ? displayHour : hour, minute);
   return (
-    <div className={cn("relative", timeFaceClassName(showNextDay))}>
+    <div className="relative w-full min-w-0">
       <PickerComboboxTrigger
         id={`${id}-face`}
         open={false}
@@ -444,7 +440,7 @@ export default function StudyDatetimeField({
               ) : null}
             </div>
 
-            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-2">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_5.75rem_1rem_5.75rem] items-center gap-2">
               <Popover
                 open={openPicker === "date"}
                 onOpenChange={togglePicker("date")}
@@ -460,7 +456,6 @@ export default function StudyDatetimeField({
                       aria-controls={datePickerId}
                       aria-haspopup="dialog"
                       className="min-w-0"
-                      truncateLabel={false}
                     >
                       {formatDateTriggerLabel(draft.date)}
                     </PickerComboboxTrigger>
@@ -530,7 +525,7 @@ export default function StudyDatetimeField({
                         aria-label="開始時刻"
                         aria-controls={startPickerId}
                         aria-haspopup="dialog"
-                        className={timeFaceClassName(false)}
+                        className="w-full min-w-0"
                         disabled={!timesReady}
                       >
                         {formatClockTime(draft.startHour, draft.startMinute)}
@@ -605,9 +600,7 @@ export default function StudyDatetimeField({
                             aria-label="終了時刻"
                             aria-controls={endPickerId}
                             aria-haspopup="dialog"
-                            className={timeFaceClassName(
-                              draft.endDisplayHour >= 24,
-                            )}
+                            className="w-full min-w-0"
                             truncateLabel={false}
                             disabled={!timesReady}
                           >
