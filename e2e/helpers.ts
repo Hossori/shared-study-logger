@@ -137,7 +137,7 @@ export async function fillStudyDatetimeWithoutDuration(
   }
 
   await dialog.getByText("時刻を設定する", { exact: true }).click();
-  await expect(dialog.getByText("～")).toHaveCount(0);
+  await expect(dialog.getByText("〜")).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "終了時刻" })).toHaveCount(0);
   const durationSection = dialog.locator("fieldset");
   await expect(durationSection).toContainText("学習時間");

@@ -561,7 +561,7 @@ export default function StudyDatetimeField({
               {setsTimeRange ? (
                 <>
                   <span className="flex shrink-0 items-center justify-center text-sm">
-                    ～
+                    〜
                   </span>
 
                   {userTimeInputMode === "default" ? (
