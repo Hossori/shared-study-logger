@@ -148,14 +148,6 @@ function DefaultTimeInput({
   const showNextDay = displayHour >= 24;
   return (
     <div className="relative min-w-0 overflow-hidden">
-      {showNextDay ? (
-        <span
-          className="text-muted-foreground pointer-events-none absolute top-1/2 left-1.5 -translate-y-1/2 text-xs leading-none"
-          aria-hidden
-        >
-          翌
-        </span>
-      ) : null}
       <input
         id={id}
         type="time"
@@ -170,6 +162,14 @@ function DefaultTimeInput({
           onChange(parsed.hour, parsed.minute);
         }}
       />
+      {showNextDay ? (
+        <span
+          className="text-muted-foreground pointer-events-none absolute top-1/2 left-1.5 z-10 -translate-y-1/2 text-xs leading-none"
+          aria-hidden
+        >
+          翌
+        </span>
+      ) : null}
       <Clock
         className="text-muted-foreground pointer-events-none absolute top-1/2 right-1 z-10 size-3.5 -translate-y-1/2"
         aria-hidden
