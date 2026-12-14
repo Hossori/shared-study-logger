@@ -30,7 +30,7 @@ function HomePageContent() {
       <RecordsList
         groupId={selectedGroupId}
         currentUserId={user.id}
-        timeInputMode={user.timeInputMode ?? "scroll"}
+        timeInputMode={user.timeInputMode ?? "default"}
         toolbarStart={<GroupSwitcher />}
         fabHost={fabHost}
       />

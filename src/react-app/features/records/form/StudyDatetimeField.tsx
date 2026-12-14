@@ -119,14 +119,14 @@ function parseNativeTimeValue(
 
 function FutureDatetimeWarning() {
   return (
-    <span className="inline-flex max-w-full flex-wrap items-center gap-1 text-xs text-orange-600 dark:text-orange-400">
+    <span className="inline-flex max-w-full flex-wrap items-center gap-1 text-sm text-orange-600 dark:text-orange-400">
       <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
       未来の日時が入力されています
     </span>
   );
 }
 
-interface ScrollTimeInputProps {
+interface DefaultTimeInputProps {
   id: string;
   hour: number;
   minute: number;
@@ -136,7 +136,7 @@ interface ScrollTimeInputProps {
   onChange: (hour: number, minute: number) => void;
 }
 
-function ScrollTimeInput({
+function DefaultTimeInput({
   id,
   hour,
   minute,
@@ -144,7 +144,7 @@ function ScrollTimeInput({
   ariaLabel,
   disabled,
   onChange,
-}: ScrollTimeInputProps) {
+}: DefaultTimeInputProps) {
   const showNextDay = displayHour >= 24;
   return (
     <div className="relative min-w-0 overflow-hidden">
@@ -495,8 +495,8 @@ export default function StudyDatetimeField({
                 </PopoverContent>
               </Popover>
 
-              {userTimeInputMode === "scroll" ? (
-                <ScrollTimeInput
+              {userTimeInputMode === "default" ? (
+                <DefaultTimeInput
                   id={startTriggerId}
                   hour={draft.startHour}
                   minute={draft.startMinute}
@@ -566,8 +566,8 @@ export default function StudyDatetimeField({
                     ～
                   </span>
 
-                  {userTimeInputMode === "scroll" ? (
-                    <ScrollTimeInput
+                  {userTimeInputMode === "default" ? (
+                    <DefaultTimeInput
                       id={endTriggerId}
                       hour={draft.endClockHour}
                       minute={draft.endClockMinute}

@@ -9,7 +9,7 @@
 | POST | `/api/auth/logout` | 必要 | ログアウト（KVセッション削除、Cookieクリア） |
 | GET | `/api/auth/me` | 必要 | ログイン中ユーザー情報取得（`bio` / `avatarKey` / `role` / `timeInputMode` 含む） |
 | PATCH | `/api/auth/me` | 必要 | プロフィール更新（`displayName` / `bio` / `avatarKey`） |
-| PATCH | `/api/auth/preferences` | 必要 | ユーザー設定更新（`timeInputMode`: `scroll` \| `analog`） |
+| PATCH | `/api/auth/preferences` | 必要 | ユーザー設定更新（`timeInputMode`: `default` \| `analogClock`） |
 | POST | `/api/auth/password` | 必要 | パスワード変更（現在のパスワード検証 + PBKDF2再ハッシュ） |
 | GET | `/api/users/:userId` | 必要 | 公開プロフィール取得（`displayName` / `bio` / `avatarKey`。email なし） |
 | GET | `/api/groups` | 必要 | 自分が所属するグループ一覧 |

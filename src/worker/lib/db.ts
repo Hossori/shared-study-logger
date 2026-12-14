@@ -111,6 +111,18 @@ async function getUserDisplayById(
   return row ?? null;
 }
 
+/** DB の time_input_mode を API の TimeInputMode にする。未知値は default。 */
+export function timeInputModeFromColumn(value: string): TimeInputMode {
+  return value === "analog_clock" ? "analogClock" : "default";
+}
+
+/** API の TimeInputMode を DB 列の値にする。 */
+export function timeInputModeToColumn(
+  mode: TimeInputMode,
+): "default" | "analog_clock" {
+  return mode === "analogClock" ? "analog_clock" : "default";
+}
+
 /** UserRow を API レスポンスの形に移す。値の合否は応答の jsonParsed が判定する。 */
 export function toUser(row: UserRow): User {
   return {
@@ -120,7 +132,7 @@ export function toUser(row: UserRow): User {
     role: row.role as UserRole,
     bio: row.bio ?? null,
     avatarKey: row.avatar_key as AvatarKey | null,
-    timeInputMode: row.time_input_mode as TimeInputMode,
+    timeInputMode: timeInputModeFromColumn(row.time_input_mode),
     createdAt: row.created_at,
   };
 }
@@ -183,7 +195,7 @@ export async function updateUserTimeInputMode(
 ): Promise<UserRow | null> {
   await db
     .prepare("UPDATE users SET time_input_mode = ? WHERE id = ?")
-    .bind(mode, userId)
+    .bind(timeInputModeToColumn(mode), userId)
     .run();
   return getUserById(db, userId);
 }

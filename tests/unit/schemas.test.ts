@@ -303,7 +303,7 @@ describe("UserSchema", () => {
 		role: "ADMIN",
 		bio: null,
 		avatarKey: null,
-		timeInputMode: "scroll",
+		timeInputMode: "default",
 		createdAt: "2026-08-01T00:00:00.000Z",
 	};
 

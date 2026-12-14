@@ -25,7 +25,7 @@ erDiagram
     string bio "NULL可"
     string avatar_key "NULL可=デフォルト"
     string role "ADMIN or USER, default USER"
-    string time_input_mode "scroll or analog, default scroll"
+    string time_input_mode "default or analog_clock, default default"
     string created_at
   }
   groups {
@@ -83,7 +83,7 @@ erDiagram
   `users.avatar_key` は NULL 許可。`study_records.study_datetime` は NOT NULL（リクエスト未指定時は
   `created_at` と同じ時刻を保存）。`duration_minutes` は NULL 可・1〜1439（最大 23 時間 59 分）。
   終了の有無は `duration_minutes` のみで表す。
-  `users.time_input_mode` は学習日時ダイアログの時刻 UI（`scroll` / `analog`、DEFAULT `scroll`）。
+  `users.time_input_mode` は学習日時ダイアログの時刻 UI（`default` / `analog_clock`、DEFAULT `default`）。API では `default` / `analogClock`。
 - `users.avatar_key` はプリセット画像のキー（例: `avoidy` / `lavender`）。許可リストは
   `shared/avatars.ts` の `AVATAR_KEYS`。`NULL` はクライアントで Lucide アイコン（デフォルト表示）。
 - `users.role` は `ADMIN` または `USER`（CHECK 制約）。既存行・列省略時のデフォルトは `USER`。
@@ -115,7 +115,7 @@ erDiagram
   - `0012_started_at_pair.sql`: `study_datetime` を `started_at` に改名し、`started_at` と `duration_minutes` のペア制約（両方 NULL または両方セット）を追加。開始のみの既存行は両方 NULL に正規化。
   - `0013_study_datetime_required.sql`: `started_at` を `study_datetime` に戻し NOT NULL 化。ペア CHECK を削除。`record_reactions` は Detach / Reattach。既存行は `COALESCE(started_at, created_at)` で移行。
   - `0014_study_record_end_sort.sql`: `idx_study_records_group_sort` を終了時刻（`study_datetime` + `duration_minutes`）基準に差し替え。
-  - `0015_user_time_input_mode.sql`: `users.time_input_mode`（`scroll` / `analog`）を追加。
+  - `0015_user_time_input_mode.sql`: `users.time_input_mode`（`default` / `analog_clock`）を追加。
   - `0016_duration_minutes_any_minute.sql`: `duration_minutes` を 1〜1439 の任意分に変更（`study_records` rebuild + `record_reactions` Detach / Reattach）。
 - 本番 D1 は SemVer タグ（`vX.Y.Z`）push 後の [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) の production release で、Time Travel の migration 前復旧ポイントを記録してから apply する。同じ job が migration 完了後に Worker をデプロイするため、Worker が新スキーマを先行して参照しない。`main` へのマージだけでは本番 D1 は更新されない。
 - rename / drop / NOT NULL 化などの破壊的変更は、旧 Worker と共存できる追加変更（expand）と旧スキーマを削除する変更（contract）を別リリースに分ける。Worker のロールバックでは D1 スキーマは戻らないため、必要時は release summary の Time Travel bookmark を使う。

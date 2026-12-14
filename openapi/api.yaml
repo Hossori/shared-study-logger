@@ -750,8 +750,8 @@ components:
     TimeInputMode:
       type: string
       enum:
-        - scroll
-        - analog
+        - default
+        - analogClock
 
     AvatarKey:
       type: string

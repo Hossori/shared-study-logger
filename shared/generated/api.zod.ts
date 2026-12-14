@@ -42,7 +42,7 @@ export const DurationMinutes = zod.int().min(1).max(DurationMinutesMax);
 export type DurationMinutes = zod.input<typeof DurationMinutes>;
 export type DurationMinutesOutput = zod.output<typeof DurationMinutes>;
 
-export const TimeInputMode = zod.enum(["scroll", "analog"]);
+export const TimeInputMode = zod.enum(["default", "analogClock"]);
 
 export type TimeInputMode = zod.input<typeof TimeInputMode>;
 export type TimeInputModeOutput = zod.output<typeof TimeInputMode>;

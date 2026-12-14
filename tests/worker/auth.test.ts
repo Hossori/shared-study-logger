@@ -38,7 +38,7 @@ describe("auth routes", () => {
 		expect(body.user.email).toBe(SEED.admin.email);
 		expect(body.user.displayName).toBe(SEED.admin.displayName);
 		expect(body.user.role).toBe("ADMIN");
-		expect(body.user.timeInputMode).toBe("scroll");
+		expect(body.user.timeInputMode).toBe("default");
 	});
 
 	it("login and me return USER when role column uses DEFAULT", async () => {
@@ -177,14 +177,14 @@ describe("auth routes", () => {
 			new Request("http://example.com/api/auth/preferences", {
 				method: "PATCH",
 				headers: { cookie, "content-type": "application/json" },
-				body: JSON.stringify({ timeInputMode: "analog" }),
+				body: JSON.stringify({ timeInputMode: "analogClock" }),
 			}),
 		);
 		expect(patchRes.status).toBe(200);
 		const patchBody = (await patchRes.json()) as {
 			user: { timeInputMode: string };
 		};
-		expect(patchBody.user.timeInputMode).toBe("analog");
+		expect(patchBody.user.timeInputMode).toBe("analogClock");
 
 		const meRes = await workerFetch(
 			new Request("http://example.com/api/auth/me", {
@@ -194,13 +194,13 @@ describe("auth routes", () => {
 		const meBody = (await meRes.json()) as {
 			user: { timeInputMode: string };
 		};
-		expect(meBody.user.timeInputMode).toBe("analog");
+		expect(meBody.user.timeInputMode).toBe("analogClock");
 
 		const sameRes = await workerFetch(
 			new Request("http://example.com/api/auth/preferences", {
 				method: "PATCH",
 				headers: { cookie, "content-type": "application/json" },
-				body: JSON.stringify({ timeInputMode: "analog" }),
+				body: JSON.stringify({ timeInputMode: "analogClock" }),
 			}),
 		);
 		expect(sameRes.status).toBe(200);

@@ -12,7 +12,7 @@ function userRow(overrides: Partial<UserRow> = {}): UserRow {
 		role: "USER",
 		bio: null,
 		avatar_key: null,
-		time_input_mode: "scroll",
+		time_input_mode: "default",
 		created_at: "2026-08-01T00:00:00.000Z",
 		...overrides,
 	};
@@ -29,6 +29,15 @@ describe("toUser role mapping", () => {
 	it("maps ADMIN and USER from the row", () => {
 		expect(toUser(userRow({ role: "ADMIN" })).role).toBe("ADMIN");
 		expect(toUser(userRow({ role: "USER" })).role).toBe("USER");
+	});
+
+	it("maps time_input_mode to the API time input mode", () => {
+		expect(toUser(userRow({ time_input_mode: "default" })).timeInputMode).toBe(
+			"default",
+		);
+		expect(
+			toUser(userRow({ time_input_mode: "analog_clock" })).timeInputMode,
+		).toBe("analogClock");
 	});
 
 	it("passes the DB role through without coercing it", () => {

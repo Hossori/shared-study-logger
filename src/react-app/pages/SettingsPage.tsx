@@ -23,7 +23,7 @@ function preferencesErrorMessage(error: unknown): string {
 
 export default function SettingsPage() {
   const { user: me } = useOutletContext<AuthenticatedOutletContext>();
-  const savedMode = me.timeInputMode ?? "scroll";
+  const savedMode = me.timeInputMode ?? "default";
   const [selectedMode, setSelectedMode] = useState<TimeInputMode>(savedMode);
   const updateMutation = useUpdateTimeInputModeMutation();
 
@@ -56,12 +56,12 @@ export default function SettingsPage() {
             className="mt-2 flex w-auto flex-row flex-wrap items-center gap-x-4 gap-y-2"
             value={selectedMode}
             onValueChange={(value) => {
-              if (value !== "scroll" && value !== "analog") return;
+              if (value !== "default" && value !== "analogClock") return;
               setSelectedMode(value);
             }}
           >
-            <RadioGroupItem value="scroll">スクロール</RadioGroupItem>
-            <RadioGroupItem value="analog">アナログ時計</RadioGroupItem>
+            <RadioGroupItem value="default">デフォルト</RadioGroupItem>
+            <RadioGroupItem value="analogClock">アナログ時計</RadioGroupItem>
           </RadioGroup>
         </Field>
 
