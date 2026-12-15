@@ -239,7 +239,7 @@ test("学習記録を投稿できる", async ({ page }) => {
     .locator("li")
     .filter({ hasText: datetimeOnlyTitle });
   await expect(datetimeOnlyCard.getByText("9:30")).toBeVisible();
-  await expect(datetimeOnlyCard.getByText("～")).toHaveCount(0);
+  await expect(datetimeOnlyCard.getByText("〜")).toHaveCount(0);
   await expect(datetimeOnlyCard.getByText(/^\d+分$/)).toHaveCount(0);
 });
 

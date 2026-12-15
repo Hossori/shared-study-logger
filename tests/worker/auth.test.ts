@@ -28,11 +28,17 @@ describe("auth routes", () => {
 		);
 		expect(meRes.status).toBe(200);
 		const body = (await meRes.json()) as {
-			user: { email: string; displayName: string; role: string };
+			user: {
+				email: string;
+				displayName: string;
+				role: string;
+				timeInputMode: string;
+			};
 		};
 		expect(body.user.email).toBe(SEED.admin.email);
 		expect(body.user.displayName).toBe(SEED.admin.displayName);
 		expect(body.user.role).toBe("ADMIN");
+		expect(body.user.timeInputMode).toBe("default");
 	});
 
 	it("login and me return USER when role column uses DEFAULT", async () => {
@@ -158,6 +164,63 @@ describe("auth routes", () => {
 			}),
 		);
 		expect(meRes.status).toBe(401);
+	});
+
+	it("PATCH /api/auth/preferences updates timeInputMode", async () => {
+		const { cookie } = await loginAs(
+			workerFetch,
+			SEED.testUser.email,
+			SEED.testUser.password,
+		);
+
+		const patchRes = await workerFetch(
+			new Request("http://example.com/api/auth/preferences", {
+				method: "PATCH",
+				headers: { cookie, "content-type": "application/json" },
+				body: JSON.stringify({ timeInputMode: "analogClock" }),
+			}),
+		);
+		expect(patchRes.status).toBe(200);
+		const patchBody = (await patchRes.json()) as {
+			user: { timeInputMode: string };
+		};
+		expect(patchBody.user.timeInputMode).toBe("analogClock");
+
+		const meRes = await workerFetch(
+			new Request("http://example.com/api/auth/me", {
+				headers: { cookie },
+			}),
+		);
+		const meBody = (await meRes.json()) as {
+			user: { timeInputMode: string };
+		};
+		expect(meBody.user.timeInputMode).toBe("analogClock");
+
+		const sameRes = await workerFetch(
+			new Request("http://example.com/api/auth/preferences", {
+				method: "PATCH",
+				headers: { cookie, "content-type": "application/json" },
+				body: JSON.stringify({ timeInputMode: "analogClock" }),
+			}),
+		);
+		expect(sameRes.status).toBe(200);
+	});
+
+	it("PATCH /api/auth/preferences rejects invalid timeInputMode", async () => {
+		const { cookie } = await loginAs(
+			workerFetch,
+			SEED.testUser.email,
+			SEED.testUser.password,
+		);
+
+		const res = await workerFetch(
+			new Request("http://example.com/api/auth/preferences", {
+				method: "PATCH",
+				headers: { cookie, "content-type": "application/json" },
+				body: JSON.stringify({ timeInputMode: "wheel" }),
+			}),
+		);
+		expect(res.status).toBe(400);
 	});
 
 	it("logout clears session", async () => {
