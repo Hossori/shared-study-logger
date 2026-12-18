@@ -60,7 +60,7 @@ export default function SettingsPage() {
               setSelectedMode(value);
             }}
           >
-            <RadioGroupItem value="default">デフォルト</RadioGroupItem>
+            <RadioGroupItem value="default">ドラムロール</RadioGroupItem>
             <RadioGroupItem value="analogClock">アナログ時計</RadioGroupItem>
           </RadioGroup>
         </Field>
