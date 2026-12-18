@@ -16,6 +16,9 @@ export const DRUM_ITEM_HEIGHT_PX = 36;
 
 export const DRUM_VISIBLE_COUNT = 5;
 
+/** 同じ列を3周描き、中央の周だけを見せて端でずらす。 */
+export const DRUM_LOOP_COPIES = 3;
+
 /** 0–59 分を、時を動かさない範囲の 5 分へ丸める。 */
 export function nearestDrumMinute(minute: number): number {
   const snapped = Math.round(minute / CLOCK_MINUTE_STEP) * CLOCK_MINUTE_STEP;
@@ -52,4 +55,41 @@ export function drumIndexFromScroll(
   if (itemHeight <= 0 || count <= 0) return 0;
   const index = Math.round(scrollTop / itemHeight);
   return Math.min(count - 1, Math.max(0, index));
+}
+
+/** 論理行を、3周のうち中央の周のスクロール行にする。 */
+export function drumLoopScrollIndex(
+  logicalIndex: number,
+  count: number,
+): number {
+  if (count <= 0) return 0;
+  const normalized = ((logicalIndex % count) + count) % count;
+  return count + normalized;
+}
+
+/** スクロール位置を 0..count-1 の行に戻す。 */
+export function drumLogicalIndexFromScroll(
+  scrollTop: number,
+  itemHeight: number,
+  count: number,
+): number {
+  if (itemHeight <= 0 || count <= 0) return 0;
+  const raw = Math.round(scrollTop / itemHeight);
+  return ((raw % count) + count) % count;
+}
+
+/**
+ * 中央の周から外れたら、同じ見た目のまま1周分ずらした scrollTop を返す。
+ * 中央にいるときは null。
+ */
+export function drumLoopShiftScrollTop(
+  scrollTop: number,
+  itemHeight: number,
+  count: number,
+): number | null {
+  if (itemHeight <= 0 || count <= 0) return null;
+  const cycle = count * itemHeight;
+  if (scrollTop < cycle) return scrollTop + cycle;
+  if (scrollTop >= cycle * 2) return scrollTop - cycle;
+  return null;
 }

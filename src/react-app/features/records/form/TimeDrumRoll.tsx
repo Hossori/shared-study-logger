@@ -6,9 +6,12 @@ import { cn } from "@/lib/utils";
 import {
   DRUM_HOURS,
   DRUM_ITEM_HEIGHT_PX,
+  DRUM_LOOP_COPIES,
   DRUM_MINUTES,
   DRUM_VISIBLE_COUNT,
-  drumIndexFromScroll,
+  drumLogicalIndexFromScroll,
+  drumLoopScrollIndex,
+  drumLoopShiftScrollTop,
   drumValueIndex,
   nearestDrumMinute,
 } from "./timeDrumRollUtils";
@@ -68,7 +71,8 @@ function DrumColumn({
   useLayoutEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
-    const target = scrollIndex * DRUM_ITEM_HEIGHT_PX;
+    const target =
+      drumLoopScrollIndex(scrollIndex, values.length) * DRUM_ITEM_HEIGHT_PX;
     if (Math.abs(scroller.scrollTop - target) < 1) {
       ignoreScrollRef.current = false;
       return;
@@ -87,14 +91,14 @@ function DrumColumn({
       window.clearTimeout(timeout);
       scroller.removeEventListener("scrollend", release);
     };
-  }, [scrollIndex]);
+  }, [scrollIndex, values.length]);
 
   const commitCentered = () => {
     const scroller = scrollerRef.current;
     if (!scroller || ignoreScrollRef.current || !touchedRef.current) return;
     const next =
       values[
-        drumIndexFromScroll(
+        drumLogicalIndexFromScroll(
           scroller.scrollTop,
           DRUM_ITEM_HEIGHT_PX,
           values.length,
@@ -107,8 +111,16 @@ function DrumColumn({
   const handleScroll = () => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
+    const shifted = drumLoopShiftScrollTop(
+      scroller.scrollTop,
+      DRUM_ITEM_HEIGHT_PX,
+      values.length,
+    );
+    if (shifted != null) {
+      scroller.scrollTop = shifted;
+    }
     setCenteredIndex(
-      drumIndexFromScroll(
+      drumLogicalIndexFromScroll(
         scroller.scrollTop,
         DRUM_ITEM_HEIGHT_PX,
         values.length,
@@ -168,47 +180,48 @@ function DrumColumn({
             event.preventDefault();
             touchedRef.current = true;
             const delta = event.key === "ArrowUp" ? -1 : 1;
-            const nextIndex = Math.min(
-              values.length - 1,
-              Math.max(0, scrollIndex + delta),
-            );
+            const nextIndex =
+              (scrollIndex + delta + values.length) % values.length;
             const next = values[nextIndex];
             if (next === undefined || next === value) return;
             onSelect(next);
           }}
         >
           <div aria-hidden style={{ height: DRUM_PAD_PX }} />
-          {values.map((item, index) => {
-            const selected = item === value;
-            return (
-              <button
-                key={item}
-                type="button"
-                id={`${idPrefix}-${item}`}
-                role="option"
-                aria-selected={selected}
-                aria-label={formatLabel(item)}
-                className={cn(
-                  "flex w-full snap-center items-center justify-center text-sm tabular-nums",
-                  selected || index === shownIndex
-                    ? "text-foreground font-medium"
-                    : "text-muted-foreground",
-                )}
-                style={{ height: DRUM_ITEM_HEIGHT_PX }}
-                onClick={(event) => {
-                  if (draggedRef.current) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    return;
-                  }
-                  touchedRef.current = true;
-                  onSelect(item);
-                }}
-              >
-                {String(item).padStart(2, "0")}
-              </button>
-            );
-          })}
+          {Array.from({ length: DRUM_LOOP_COPIES }, (_, copy) =>
+            values.map((item, index) => {
+              const isMiddleCopy = copy === 1;
+              const selected = isMiddleCopy && item === value;
+              return (
+                <button
+                  key={`${copy}-${item}`}
+                  type="button"
+                  id={isMiddleCopy ? `${idPrefix}-${item}` : undefined}
+                  role="option"
+                  aria-selected={selected}
+                  aria-label={formatLabel(item)}
+                  className={cn(
+                    "flex w-full snap-center items-center justify-center text-sm tabular-nums",
+                    index === shownIndex
+                      ? "text-foreground font-medium"
+                      : "text-muted-foreground",
+                  )}
+                  style={{ height: DRUM_ITEM_HEIGHT_PX }}
+                  onClick={(event) => {
+                    if (draggedRef.current) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      return;
+                    }
+                    touchedRef.current = true;
+                    onSelect(item);
+                  }}
+                >
+                  {String(item).padStart(2, "0")}
+                </button>
+              );
+            }),
+          ).flat()}
           <div aria-hidden style={{ height: DRUM_PAD_PX }} />
         </div>
       </div>
