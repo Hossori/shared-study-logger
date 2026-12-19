@@ -160,17 +160,7 @@ function DrumColumn({
           className="relative z-10 touch-pan-y snap-y snap-mandatory scrollbar-none overflow-y-auto overscroll-y-contain [&::-webkit-scrollbar]:hidden"
           style={{ height: DRUM_VISIBLE_COUNT * DRUM_ITEM_HEIGHT_PX }}
           onScroll={() => {
-            if (programmaticRef.current) return;
-            const scroller = scrollerRef.current;
-            if (scroller) {
-              const shifted = drumLoopShiftScrollTop(
-                scroller.scrollTop,
-                DRUM_ITEM_HEIGHT_PX,
-                values.length,
-              );
-              if (shifted != null) writeScrollTop(shifted);
-            }
-            if (pointerDownRef.current) return;
+            if (programmaticRef.current || pointerDownRef.current) return;
             userScrollingRef.current = true;
             scheduleSettle();
           }}
