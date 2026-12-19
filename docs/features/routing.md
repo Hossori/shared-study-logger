@@ -6,6 +6,7 @@
 
 - `/login` — `GuestRoute`（ログイン済みなら `/`）
 - `/` と `/users/:userId` — `ProtectedRoute`（未ログインなら `/login`）
+- `/settings` — `ProtectedRoute`（時刻入力 UI などユーザー設定）
 - `/mypage` — 自分の `/users/:userId` へ Navigate
 - `/admin/notifications` と `/admin/groups` — `AdminRoute`（USER は 403 画面）
 - その他 — `NotFoundPage`

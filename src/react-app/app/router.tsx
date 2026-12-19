@@ -4,6 +4,7 @@
  * - `/login`: 未ログイン専用（`GuestRoute`配下）。ログイン済みなら`/`へリダイレクト。
  * - `/`: 認証必須のメイン画面（`ProtectedRoute`配下）。未ログインなら`/login`へリダイレクト。
  * - `/users/:userId`: 認証必須のユーザーページ（自分=マイページ、他人=閲覧のみ）。
+ * - `/settings`: 認証必須のユーザー設定（時刻入力 UI など）。
  * - `/mypage`: 自分のユーザーページへ Navigate。
  * - `/admin/notifications`: 管理者専用のアプリ内通知管理。USER は 403 画面。
  * - `/admin/groups`: 管理者専用のグループ・ユーザー管理。USER は 403 画面。
@@ -18,6 +19,7 @@ import HomePage from "@/pages/HomePage";
 import LoginPage from "@/pages/LoginPage";
 import MyPage from "@/pages/MyPage";
 import NotFoundPage from "@/pages/NotFoundPage";
+import SettingsPage from "@/pages/SettingsPage";
 import UserPage from "@/pages/UserPage";
 
 export const router = createBrowserRouter([
@@ -31,6 +33,7 @@ export const router = createBrowserRouter([
       { path: "/", element: <HomePage /> },
       { path: "/users/:userId", element: <UserPage /> },
       { path: "/mypage", element: <MyPage /> },
+      { path: "/settings", element: <SettingsPage /> },
       {
         element: <AdminRoute />,
         children: [

@@ -18,6 +18,8 @@ interface PickerComboboxTriggerProps extends Omit<
   "aria-label": string;
   "aria-controls": string;
   "aria-haspopup"?: "listbox" | "dialog";
+  /** 時刻ラベルの truncate（狭い幅で「翌」付き終了時刻向けに false） */
+  truncateLabel?: boolean;
 }
 
 const PickerComboboxTrigger = forwardRef<
@@ -34,6 +36,7 @@ const PickerComboboxTrigger = forwardRef<
     "aria-label": ariaLabel,
     "aria-controls": ariaControls,
     "aria-haspopup": ariaHasPopup,
+    truncateLabel = true,
     onClick,
     ...rest
   },
@@ -61,7 +64,9 @@ const PickerComboboxTrigger = forwardRef<
       )}
       {...rest}
     >
-      <span className="min-w-0 truncate tabular-nums">{children}</span>
+      <span className={cn("min-w-0 tabular-nums", truncateLabel && "truncate")}>
+        {children}
+      </span>
       <Icon
         data-icon="inline-end"
         className={cn(

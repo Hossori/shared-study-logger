@@ -3,7 +3,7 @@
  * フォームUIは RecordFormFields / RecordModalShell を共有する。
  */
 import { useState, type FormEvent } from "react";
-import { type StudyRecord } from "@shared/schemas";
+import { type StudyRecord, type TimeInputMode } from "@shared/schemas";
 import { useUpdateRecordMutation } from "../api/useRecords";
 import RecordFormFields from "./RecordFormFields";
 import RecordModalShell from "./RecordModalShell";
@@ -16,6 +16,7 @@ import {
 
 interface EditRecordModalProps {
   groupId: string | null;
+  timeInputMode: TimeInputMode;
   record: StudyRecord | null;
   open: boolean;
   onClose: () => void;
@@ -23,6 +24,7 @@ interface EditRecordModalProps {
 
 export default function EditRecordModal({
   groupId,
+  timeInputMode,
   record,
   open,
   onClose,
@@ -83,7 +85,12 @@ export default function EditRecordModal({
       submitLabel="保存する"
       pendingLabel="保存中..."
     >
-      <RecordFormFields idPrefix="edit" values={values} onChange={setValues} />
+      <RecordFormFields
+        idPrefix="edit"
+        timeInputMode={timeInputMode}
+        values={values}
+        onChange={setValues}
+      />
     </RecordModalShell>
   );
 }

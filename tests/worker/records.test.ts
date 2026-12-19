@@ -139,7 +139,7 @@ describe("records routes", () => {
 		expect(payload.userId).toBe(SEED.testUser.id);
 	});
 
-	it("accepts durationMinutes on create and rejects non-5-minute values", async () => {
+	it("accepts durationMinutes on create and rejects out-of-range values", async () => {
 		const { cookie } = await loginAs(
 			workerFetch,
 			SEED.admin.email,
@@ -188,6 +188,25 @@ describe("records routes", () => {
 		);
 		expect(valid15Res.status).toBe(201);
 
+		const valid7Res = await workerFetch(
+			new Request(
+				`http://example.com/api/groups/${SEED.groupMember}/records`,
+				{
+					method: "POST",
+					headers: {
+						cookie,
+						"content-type": "application/json",
+					},
+					body: JSON.stringify({
+						studyDatetime: "2026-08-10T12:00:00.000Z",
+						title: "With 7-minute duration",
+						durationMinutes: 7,
+					}),
+				},
+			),
+		);
+		expect(valid7Res.status).toBe(201);
+
 		const invalidRes = await workerFetch(
 			new Request(
 				`http://example.com/api/groups/${SEED.groupMember}/records`,
@@ -200,7 +219,7 @@ describe("records routes", () => {
 					body: JSON.stringify({
 						studyDatetime: "2026-08-10T12:00:00.000Z",
 						title: "Invalid duration",
-						durationMinutes: 7,
+						durationMinutes: 1440,
 					}),
 				},
 			),

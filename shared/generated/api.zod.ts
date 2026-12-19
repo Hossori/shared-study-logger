@@ -35,18 +35,17 @@ export const Timestamp = zod.iso.datetime({ offset: false });
 export type Timestamp = zod.input<typeof Timestamp>;
 export type TimestampOutput = zod.output<typeof Timestamp>;
 
-export const DurationMinutesMin = 5;
-export const DurationMinutesMax = 1435;
-export const DurationMinutesMultipleOf = 5;
+export const DurationMinutesMax = 1439;
 
-export const DurationMinutes = zod
-  .int()
-  .min(DurationMinutesMin)
-  .max(DurationMinutesMax)
-  .multipleOf(DurationMinutesMultipleOf);
+export const DurationMinutes = zod.int().min(1).max(DurationMinutesMax);
 
 export type DurationMinutes = zod.input<typeof DurationMinutes>;
 export type DurationMinutesOutput = zod.output<typeof DurationMinutes>;
+
+export const TimeInputMode = zod.enum(["default", "analogClock"]);
+
+export type TimeInputMode = zod.input<typeof TimeInputMode>;
+export type TimeInputModeOutput = zod.output<typeof TimeInputMode>;
 
 export const AvatarKey = zod.enum([
   "avoidy",
@@ -106,6 +105,7 @@ export const User = zod.object({
   role: UserRole,
   bio: zod.string().nullable(),
   avatarKey: zod.union([AvatarKey, zod.null()]),
+  timeInputMode: TimeInputMode,
   createdAt: Timestamp,
 });
 
@@ -143,6 +143,17 @@ export const PublicUserResponse = zod.object({
 
 export type PublicUserResponse = zod.input<typeof PublicUserResponse>;
 export type PublicUserResponseOutput = zod.output<typeof PublicUserResponse>;
+
+export const UpdateAuthPreferencesRequest = zod.object({
+  timeInputMode: TimeInputMode,
+});
+
+export type UpdateAuthPreferencesRequest = zod.input<
+  typeof UpdateAuthPreferencesRequest
+>;
+export type UpdateAuthPreferencesRequestOutput = zod.output<
+  typeof UpdateAuthPreferencesRequest
+>;
 
 export const updateProfileRequestDisplayNameMax = 50;
 
@@ -594,6 +605,26 @@ export const PatchAuthMeHeader = zod.object({
 export const PatchAuthMeBody = UpdateProfileRequest;
 
 export const PatchAuthMeResponse = UserResponse;
+
+/**
+ * @summary ユーザー設定更新（時刻入力 UI）
+ */
+export const patchAuthPreferencesHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const PatchAuthPreferencesHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(patchAuthPreferencesHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const PatchAuthPreferencesBody = UpdateAuthPreferencesRequest;
+
+export const PatchAuthPreferencesResponse = UserResponse;
 
 /**
  * @summary パスワード変更

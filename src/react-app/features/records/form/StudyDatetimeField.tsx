@@ -19,12 +19,20 @@ import {
 } from "@/components/ui/popover";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
-import { CalendarIcon, CircleHelp, Clock, ClockPlus } from "lucide-react";
+import {
+  CalendarIcon,
+  CircleHelp,
+  Clock,
+  ClockPlus,
+  TriangleAlert,
+} from "lucide-react";
 import { useRef, useState } from "react";
 import { ja } from "react-day-picker/locale";
+import type { TimeInputMode } from "@shared/schemas";
 import { DURATION_MINUTES_MAX } from "@shared/schemas";
 import AnalogClock from "./AnalogClock";
 import PickerComboboxTrigger from "./PickerComboboxTrigger";
+import TimeDrumRoll from "./TimeDrumRoll";
 import {
   addDurationToClock,
   clampDurationDraft,
@@ -33,7 +41,9 @@ import {
   formatDurationMinutes,
   formatRecordDatetime,
   formatStudyDatetimeLabel,
+  isCommittedStudyDatetimeInFuture,
   isRecordDateString,
+  isStudyDatetimeInFuture,
   localDateToRecordDateString,
   notifyFormInput,
   nowRecordDatetimeParts,
@@ -47,6 +57,7 @@ type OpenPicker = "date" | "start" | "end" | "durationHelp" | null;
 
 interface StudyDatetimeFieldProps {
   idPrefix: string;
+  timeInputMode: TimeInputMode;
   studyDatetime: string;
   durationMinutes: number | null;
   onChange: (studyDatetime: string, durationMinutes: number | null) => void;
@@ -79,6 +90,79 @@ const overlayPosition = {
   positionMethod: "fixed" as const,
   collisionAvoidance: { side: "shift" as const, align: "shift" as const },
 };
+
+function FutureDatetimeWarning() {
+  return (
+    <span className="inline-flex max-w-full flex-wrap items-center gap-1 text-sm text-orange-600 dark:text-orange-400">
+      <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+      未来の日時が入力されています
+    </span>
+  );
+}
+
+interface TimeDrumPickerProps {
+  triggerId: string;
+  pickerId: string;
+  drumIdPrefix: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  hour: number;
+  minute: number;
+  label: string;
+  ariaLabel: string;
+  disabled?: boolean;
+  truncateLabel?: boolean;
+  onHourChange: (hour: number) => void;
+  onMinuteChange: (minute: number) => void;
+}
+
+function TimeDrumPicker({
+  triggerId,
+  pickerId,
+  drumIdPrefix,
+  open,
+  onOpenChange,
+  hour,
+  minute,
+  label,
+  ariaLabel,
+  disabled,
+  truncateLabel = true,
+  onHourChange,
+  onMinuteChange,
+}: TimeDrumPickerProps) {
+  return (
+    <Popover open={open} onOpenChange={onOpenChange} modal>
+      <PopoverTrigger
+        render={
+          <PickerComboboxTrigger
+            id={triggerId}
+            open={open}
+            icon={Clock}
+            aria-label={ariaLabel}
+            aria-controls={pickerId}
+            aria-haspopup="dialog"
+            className="w-full min-w-0"
+            truncateLabel={truncateLabel}
+            disabled={disabled}
+          >
+            {label}
+          </PickerComboboxTrigger>
+        }
+      />
+      <PopoverContent id={pickerId} {...overlayPosition} className="w-auto p-3">
+        <PopoverTitle className="sr-only">{ariaLabel}</PopoverTitle>
+        <TimeDrumRoll
+          idPrefix={drumIdPrefix}
+          hour={hour}
+          minute={minute}
+          onHourChange={onHourChange}
+          onMinuteChange={onMinuteChange}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 function formatDateTriggerLabel(date: string): string {
   const [year, month, day] = date.split("-");
@@ -169,6 +253,7 @@ function parentFieldLabel(
 
 export default function StudyDatetimeField({
   idPrefix,
+  timeInputMode: userTimeInputMode,
   studyDatetime,
   durationMinutes,
   onChange,
@@ -237,7 +322,19 @@ export default function StudyDatetimeField({
   const timesReady = Boolean(draft.date);
   const okEnabled =
     timesReady &&
-    (draft.timeInputMode === "range" ? draft.durationMinutes >= 5 : true);
+    (draft.timeInputMode === "range" ? draft.durationMinutes >= 1 : true);
+  const draftFutureWarning = isStudyDatetimeInFuture(
+    draft.date,
+    draft.startHour,
+    draft.startMinute,
+    setsTimeRange ? draft.durationMinutes : null,
+    new Date(),
+  );
+  const committedFutureWarning = isCommittedStudyDatetimeInFuture(
+    studyDatetime,
+    durationMinutes,
+    new Date(),
+  );
   const atMinDuration = draft.durationMinutes <= 0;
   const atMaxDuration = draft.durationMinutes >= DURATION_MINUTES_MAX;
   const selectedDate = recordDateStringToLocalDate(draft.date);
@@ -249,7 +346,7 @@ export default function StudyDatetimeField({
   return (
     <Field ref={fieldRef}>
       <div className="flex flex-col items-start gap-2">
-        <div className="flex items-center gap-1">
+        <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
           <FieldTitle>学習日時</FieldTitle>
           <Popover open={unsetHelpOpen} onOpenChange={setUnsetHelpOpen}>
             <PopoverTrigger
@@ -277,11 +374,12 @@ export default function StudyDatetimeField({
               <p>未設定の場合は投稿時刻が設定されます</p>
             </PopoverContent>
           </Popover>
+          {committedFutureWarning ? <FutureDatetimeWarning /> : null}
         </div>
         <Button
           type="button"
           variant="outline"
-          className="inline-flex w-fit"
+          className="inline-flex w-fit max-w-full min-w-0 overflow-x-hidden"
           onClick={openDialog}
         >
           <ClockPlus />
@@ -290,10 +388,7 @@ export default function StudyDatetimeField({
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={handleDialogOpenChange}>
-        <DialogContent
-          className="dialog-center:max-w-lg"
-          overlay={{ forceRender: true }}
-        >
+        <DialogContent className="max-w-sm" overlay={{ forceRender: true }}>
           <DialogHeader>
             <DialogTitle>学習日時を設定</DialogTitle>
           </DialogHeader>
@@ -319,15 +414,13 @@ export default function StudyDatetimeField({
             <RadioGroupItem value="instant">時刻を設定する</RadioGroupItem>
           </RadioGroup>
 
-          <div className="flex flex-col gap-2">
-            <div className="grid grid-cols-[minmax(0,4fr)_minmax(0,2.75fr)_minmax(0,0.5fr)_minmax(0,2.75fr)] gap-2 text-left text-sm">
-              <span className="font-medium">学習日時</span>
-              <span></span>
-              <span></span>
-              <span></span>
+          <div className="flex min-w-0 flex-col gap-2 overflow-x-hidden">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-left text-sm">
+              <span className="shrink-0 font-medium">学習日時</span>
+              {draftFutureWarning ? <FutureDatetimeWarning /> : null}
             </div>
 
-            <div className="grid grid-cols-[minmax(0,4fr)_minmax(0,2.75fr)_minmax(0,0.5fr)_minmax(0,2.75fr)] gap-2">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_5.75rem_1rem_5.75rem] items-center gap-2">
               <Popover
                 open={openPicker === "date"}
                 onOpenChange={togglePicker("date")}
@@ -380,127 +473,193 @@ export default function StudyDatetimeField({
                 </PopoverContent>
               </Popover>
 
-              <Popover
-                open={openPicker === "start"}
-                onOpenChange={togglePicker("start")}
-                modal
-              >
-                <PopoverTrigger
-                  render={
-                    <PickerComboboxTrigger
-                      id={startTriggerId}
-                      open={openPicker === "start"}
-                      icon={Clock}
-                      aria-label="開始時刻"
-                      aria-controls={startPickerId}
-                      aria-haspopup="dialog"
-                      className="min-w-0"
-                      disabled={!timesReady}
-                    >
-                      {formatClockTime(draft.startHour, draft.startMinute)}
-                    </PickerComboboxTrigger>
+              {userTimeInputMode === "default" ? (
+                <TimeDrumPicker
+                  triggerId={startTriggerId}
+                  pickerId={startPickerId}
+                  drumIdPrefix={`${idPrefix}-start`}
+                  open={openPicker === "start"}
+                  onOpenChange={togglePicker("start")}
+                  hour={draft.startHour}
+                  minute={draft.startMinute}
+                  label={formatClockTime(draft.startHour, draft.startMinute)}
+                  ariaLabel="開始時刻"
+                  disabled={!timesReady}
+                  onHourChange={(hour) =>
+                    setDraft((current) =>
+                      withEndFromDuration(current, { startHour: hour }),
+                    )
+                  }
+                  onMinuteChange={(minute) =>
+                    setDraft((current) =>
+                      withEndFromDuration(current, { startMinute: minute }),
+                    )
                   }
                 />
-                <PopoverContent
-                  id={startPickerId}
-                  {...overlayPosition}
-                  className="w-auto p-3"
+              ) : (
+                <Popover
+                  open={openPicker === "start"}
+                  onOpenChange={togglePicker("start")}
+                  modal
                 >
-                  <PopoverTitle className="sr-only">開始時刻</PopoverTitle>
-                  <AnalogClock
-                    idPrefix={`${idPrefix}-start`}
-                    hour={draft.startHour}
-                    minute={draft.startMinute}
-                    onHourChange={(hour) =>
-                      setDraft((current) =>
-                        withEndFromDuration(current, { startHour: hour }),
-                      )
+                  <PopoverTrigger
+                    render={
+                      <PickerComboboxTrigger
+                        id={startTriggerId}
+                        open={openPicker === "start"}
+                        icon={Clock}
+                        aria-label="開始時刻"
+                        aria-controls={startPickerId}
+                        aria-haspopup="dialog"
+                        className="w-full min-w-0"
+                        disabled={!timesReady}
+                      >
+                        {formatClockTime(draft.startHour, draft.startMinute)}
+                      </PickerComboboxTrigger>
                     }
-                    onMinuteChange={(minute) =>
-                      setDraft((current) =>
-                        withEndFromDuration(current, { startMinute: minute }),
-                      )
-                    }
-                    onMinuteCommit={() => setOpenPicker(null)}
                   />
-                </PopoverContent>
-              </Popover>
+                  <PopoverContent
+                    id={startPickerId}
+                    {...overlayPosition}
+                    className="w-auto p-3"
+                  >
+                    <PopoverTitle className="sr-only">開始時刻</PopoverTitle>
+                    <AnalogClock
+                      idPrefix={`${idPrefix}-start`}
+                      hour={draft.startHour}
+                      minute={draft.startMinute}
+                      onHourChange={(hour) =>
+                        setDraft((current) =>
+                          withEndFromDuration(current, { startHour: hour }),
+                        )
+                      }
+                      onMinuteChange={(minute) =>
+                        setDraft((current) =>
+                          withEndFromDuration(current, { startMinute: minute }),
+                        )
+                      }
+                      onMinuteCommit={() => setOpenPicker(null)}
+                    />
+                  </PopoverContent>
+                </Popover>
+              )}
 
               {setsTimeRange ? (
                 <>
-                  <span className="flex items-center justify-center text-sm">
-                    ～
+                  <span className="flex shrink-0 items-center justify-center text-sm">
+                    〜
                   </span>
 
-                  <Popover
-                    open={openPicker === "end"}
-                    onOpenChange={togglePicker("end")}
-                    modal
-                  >
-                    <PopoverTrigger
-                      render={
-                        <PickerComboboxTrigger
-                          id={endTriggerId}
-                          open={openPicker === "end"}
-                          icon={Clock}
-                          aria-label="終了時刻"
-                          aria-controls={endPickerId}
-                          aria-haspopup="dialog"
-                          className="min-w-0"
-                          disabled={!timesReady}
-                        >
-                          {formatClockTime(
-                            draft.endDisplayHour,
-                            draft.endDisplayMinute,
-                          )}
-                        </PickerComboboxTrigger>
+                  {userTimeInputMode === "default" ? (
+                    <TimeDrumPicker
+                      triggerId={endTriggerId}
+                      pickerId={endPickerId}
+                      drumIdPrefix={`${idPrefix}-end`}
+                      open={openPicker === "end"}
+                      onOpenChange={togglePicker("end")}
+                      hour={draft.endClockHour}
+                      minute={draft.endClockMinute}
+                      label={formatClockTime(
+                        draft.endDisplayHour,
+                        draft.endDisplayMinute,
+                      )}
+                      ariaLabel="終了時刻"
+                      truncateLabel={false}
+                      disabled={!timesReady}
+                      onHourChange={(hour) =>
+                        setDraft((current) =>
+                          withEndFromDuration(current, {
+                            durationMinutes: durationFromStartAndEndClock(
+                              current.startHour,
+                              current.startMinute,
+                              hour,
+                              current.endClockMinute,
+                            ),
+                          }),
+                        )
+                      }
+                      onMinuteChange={(minute) =>
+                        setDraft((current) =>
+                          withEndFromDuration(current, {
+                            durationMinutes: durationFromStartAndEndClock(
+                              current.startHour,
+                              current.startMinute,
+                              current.endClockHour,
+                              minute,
+                            ),
+                          }),
+                        )
                       }
                     />
-                    <PopoverContent
-                      id={endPickerId}
-                      {...overlayPosition}
-                      className="w-auto p-3"
+                  ) : (
+                    <Popover
+                      open={openPicker === "end"}
+                      onOpenChange={togglePicker("end")}
+                      modal
                     >
-                      <PopoverTitle className="sr-only">終了時刻</PopoverTitle>
-                      <AnalogClock
-                        idPrefix={`${idPrefix}-end`}
-                        hour={draft.endClockHour}
-                        minute={draft.endClockMinute}
-                        onHourChange={(hour) =>
-                          setDraft((current) =>
-                            withEndFromDuration(current, {
-                              durationMinutes: durationFromStartAndEndClock(
-                                current.startHour,
-                                current.startMinute,
-                                hour,
-                                current.endClockMinute,
-                              ),
-                            }),
-                          )
+                      <PopoverTrigger
+                        render={
+                          <PickerComboboxTrigger
+                            id={endTriggerId}
+                            open={openPicker === "end"}
+                            icon={Clock}
+                            aria-label="終了時刻"
+                            aria-controls={endPickerId}
+                            aria-haspopup="dialog"
+                            className="w-full min-w-0"
+                            truncateLabel={false}
+                            disabled={!timesReady}
+                          >
+                            {formatClockTime(
+                              draft.endDisplayHour,
+                              draft.endDisplayMinute,
+                            )}
+                          </PickerComboboxTrigger>
                         }
-                        onMinuteChange={(minute) =>
-                          setDraft((current) =>
-                            withEndFromDuration(current, {
-                              durationMinutes: durationFromStartAndEndClock(
-                                current.startHour,
-                                current.startMinute,
-                                current.endClockHour,
-                                minute,
-                              ),
-                            }),
-                          )
-                        }
-                        onMinuteCommit={() => setOpenPicker(null)}
                       />
-                    </PopoverContent>
-                  </Popover>
+                      <PopoverContent
+                        id={endPickerId}
+                        {...overlayPosition}
+                        className="w-auto p-3"
+                      >
+                        <PopoverTitle className="sr-only">
+                          終了時刻
+                        </PopoverTitle>
+                        <AnalogClock
+                          idPrefix={`${idPrefix}-end`}
+                          hour={draft.endClockHour}
+                          minute={draft.endClockMinute}
+                          onHourChange={(hour) =>
+                            setDraft((current) =>
+                              withEndFromDuration(current, {
+                                durationMinutes: durationFromStartAndEndClock(
+                                  current.startHour,
+                                  current.startMinute,
+                                  hour,
+                                  current.endClockMinute,
+                                ),
+                              }),
+                            )
+                          }
+                          onMinuteChange={(minute) =>
+                            setDraft((current) =>
+                              withEndFromDuration(current, {
+                                durationMinutes: durationFromStartAndEndClock(
+                                  current.startHour,
+                                  current.startMinute,
+                                  current.endClockHour,
+                                  minute,
+                                ),
+                              }),
+                            )
+                          }
+                          onMinuteCommit={() => setOpenPicker(null)}
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  )}
                 </>
-              ) : (
-                <>
-                  <span></span>
-                  <span></span>
-                </>
-              )}
+              ) : null}
             </div>
           </div>
 

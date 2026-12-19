@@ -4,18 +4,24 @@
 import { Field, FieldGroup, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { RECORD_MEMO_MAX, RECORD_TITLE_MAX } from "@shared/schemas";
+import {
+  RECORD_MEMO_MAX,
+  RECORD_TITLE_MAX,
+  type TimeInputMode,
+} from "@shared/schemas";
 import StudyDatetimeField from "./StudyDatetimeField";
 import type { RecordFormValues } from "./recordFormUtils";
 
 interface RecordFormFieldsProps {
   idPrefix: string;
+  timeInputMode: TimeInputMode;
   values: RecordFormValues;
   onChange: (next: RecordFormValues) => void;
 }
 
 export default function RecordFormFields({
   idPrefix,
+  timeInputMode,
   values,
   onChange,
 }: RecordFormFieldsProps) {
@@ -38,6 +44,7 @@ export default function RecordFormFields({
 
       <StudyDatetimeField
         idPrefix={idPrefix}
+        timeInputMode={timeInputMode}
         studyDatetime={values.studyDatetime}
         durationMinutes={values.durationMinutes}
         onChange={(studyDatetime, durationMinutes) =>

@@ -14,6 +14,7 @@ import type {
   ReactionSummary,
   RecordReactionEntry,
   StudyRecord,
+  TimeInputMode,
   User,
   UserRole,
 } from "@shared/schemas";
@@ -28,6 +29,7 @@ export interface UserRow {
   role: string | null;
   bio: string | null;
   avatar_key: string | null;
+  time_input_mode: string;
   created_at: string;
 }
 
@@ -109,6 +111,18 @@ async function getUserDisplayById(
   return row ?? null;
 }
 
+/** DB の time_input_mode を API の TimeInputMode にする。未知値は default。 */
+export function timeInputModeFromColumn(value: string): TimeInputMode {
+  return value === "analog_clock" ? "analogClock" : "default";
+}
+
+/** API の TimeInputMode を DB 列の値にする。 */
+export function timeInputModeToColumn(
+  mode: TimeInputMode,
+): "default" | "analog_clock" {
+  return mode === "analogClock" ? "analog_clock" : "default";
+}
+
 /** UserRow を API レスポンスの形に移す。値の合否は応答の jsonParsed が判定する。 */
 export function toUser(row: UserRow): User {
   return {
@@ -118,6 +132,7 @@ export function toUser(row: UserRow): User {
     role: row.role as UserRole,
     bio: row.bio ?? null,
     avatarKey: row.avatar_key as AvatarKey | null,
+    timeInputMode: timeInputModeFromColumn(row.time_input_mode),
     createdAt: row.created_at,
   };
 }
@@ -170,6 +185,18 @@ export async function updateUserProfile(
     .bind(...values)
     .run();
 
+  return getUserById(db, userId);
+}
+
+export async function updateUserTimeInputMode(
+  db: D1Database,
+  userId: string,
+  mode: TimeInputMode,
+): Promise<UserRow | null> {
+  await db
+    .prepare("UPDATE users SET time_input_mode = ? WHERE id = ?")
+    .bind(timeInputModeToColumn(mode), userId)
+    .run();
   return getUserById(db, userId);
 }
 
@@ -348,7 +375,7 @@ export async function listAllGroupsWithMembers(
     .prepare(
       `SELECT gm.group_id,
               u.id, u.email, u.password_hash, u.password_salt, u.display_name,
-              u.role, u.bio, u.avatar_key, u.created_at
+              u.role, u.bio, u.avatar_key, u.time_input_mode, u.created_at
        FROM group_members gm
        INNER JOIN users u ON u.id = gm.user_id
        ORDER BY gm.joined_at ASC, u.id ASC`,
