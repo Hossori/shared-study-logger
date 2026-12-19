@@ -156,7 +156,7 @@ function DrumColumn({
           ref={scrollerRef}
           role="listbox"
           aria-label={label}
-          className="relative z-10 touch-pan-y snap-y snap-mandatory [scrollbar-width:none] overflow-y-auto overscroll-y-contain [&::-webkit-scrollbar]:hidden"
+          className="relative z-10 touch-pan-y snap-y snap-mandatory scrollbar-none overflow-y-auto overscroll-y-contain [&::-webkit-scrollbar]:hidden"
           style={{ height: DRUM_VISIBLE_COUNT * DRUM_ITEM_HEIGHT_PX }}
           onScroll={handleScroll}
           onScrollEnd={handleScrollEnd}
@@ -247,7 +247,6 @@ export default function TimeDrumRoll({
         formatLabel={(item) => `${item}時`}
         onSelect={onHourChange}
       />
-      <span className="text-muted-foreground pb-3 text-lg">:</span>
       <DrumColumn
         label="分"
         idPrefix={`${idPrefix}-minute`}
