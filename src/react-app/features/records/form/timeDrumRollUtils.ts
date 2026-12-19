@@ -79,8 +79,8 @@ export function drumLogicalIndexFromScroll(
 }
 
 /**
- * 中央の周から外れたら、同じ見た目のまま1周分ずらした scrollTop を返す。
- * 中央にいるときは null。
+ * 中央の周から外れたら、同じ見た目のまま中央の周へ戻した scrollTop を返す。
+ * 1周を超えていても、中央に入るまで繰り返す。中央にいるときは null。
  */
 export function drumLoopShiftScrollTop(
   scrollTop: number,
@@ -89,7 +89,24 @@ export function drumLoopShiftScrollTop(
 ): number | null {
   if (itemHeight <= 0 || count <= 0) return null;
   const cycle = count * itemHeight;
-  if (scrollTop < cycle) return scrollTop + cycle;
-  if (scrollTop >= cycle * 2) return scrollTop - cycle;
-  return null;
+  let next = scrollTop;
+  let guard = 0;
+  while (next < cycle && guard < 32) {
+    next += cycle;
+    guard += 1;
+  }
+  while (next >= cycle * 2 && guard < 32) {
+    next -= cycle;
+    guard += 1;
+  }
+  return next === scrollTop ? null : next;
+}
+
+/** 最も近い行の scrollTop。 */
+export function drumSnapScrollTop(
+  scrollTop: number,
+  itemHeight: number,
+): number {
+  if (itemHeight <= 0) return 0;
+  return Math.round(scrollTop / itemHeight) * itemHeight;
 }

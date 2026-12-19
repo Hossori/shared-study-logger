@@ -1,7 +1,8 @@
 /**
  * 平面の時刻ドラム。時 0–23 と 5 分刻みの分を、スクロールスナップで選ぶ。
+ * スクロール中は位置を触らず、止まったあとにループ補正と確定をする。
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 import {
   DRUM_HOURS,
@@ -12,11 +13,13 @@ import {
   drumLogicalIndexFromScroll,
   drumLoopScrollIndex,
   drumLoopShiftScrollTop,
+  drumSnapScrollTop,
   drumValueIndex,
   nearestDrumMinute,
 } from "./timeDrumRollUtils";
 
 const DRUM_PAD_PX = ((DRUM_VISIBLE_COUNT - 1) / 2) * DRUM_ITEM_HEIGHT_PX;
+const SCROLL_IDLE_MS = 140;
 
 interface TimeDrumRollProps {
   idPrefix: string;
@@ -46,101 +49,99 @@ function DrumColumn({
   onSelect,
 }: DrumColumnProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
-  const ignoreScrollRef = useRef(true);
-  const touchedRef = useRef(false);
+  const pointerDownRef = useRef(false);
+  const userScrollingRef = useRef(false);
   const draggedRef = useRef(false);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
-  const generationRef = useRef(0);
-  const settleTimerRef = useRef<number | null>(null);
-  const [centeredIndex, setCenteredIndex] = useState<number | null>(null);
-  const [trackedScrollIndex, setTrackedScrollIndex] = useState(scrollIndex);
-  if (trackedScrollIndex !== scrollIndex) {
-    setTrackedScrollIndex(scrollIndex);
-    setCenteredIndex(null);
-  }
-  const shownIndex = centeredIndex ?? scrollIndex;
+  const idleTimerRef = useRef<number | null>(null);
+  const programmaticRef = useRef(false);
+  const placedRef = useRef(false);
+
+  const clearIdleTimer = () => {
+    if (idleTimerRef.current != null) {
+      window.clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = null;
+    }
+  };
 
   useEffect(() => {
-    return () => {
-      if (settleTimerRef.current != null) {
-        window.clearTimeout(settleTimerRef.current);
-      }
-    };
+    return () => clearIdleTimer();
   }, []);
+
+  const writeScrollTop = (next: number) => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    if (Math.abs(scroller.scrollTop - next) < 0.5) return;
+    programmaticRef.current = true;
+    scroller.scrollTop = next;
+    window.requestAnimationFrame(() => {
+      programmaticRef.current = false;
+    });
+  };
 
   useLayoutEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
-    const target =
-      drumLoopScrollIndex(scrollIndex, values.length) * DRUM_ITEM_HEIGHT_PX;
-    if (Math.abs(scroller.scrollTop - target) < 1) {
-      ignoreScrollRef.current = false;
-      return;
+    if (!placedRef.current) {
+      const target =
+        drumLoopScrollIndex(scrollIndex, values.length) * DRUM_ITEM_HEIGHT_PX;
+      writeScrollTop(target);
+      if (Math.abs(scroller.scrollTop - target) < 1) {
+        placedRef.current = true;
+        return;
+      }
+      const frame = window.requestAnimationFrame(() => {
+        writeScrollTop(target);
+        placedRef.current = true;
+      });
+      return () => window.cancelAnimationFrame(frame);
     }
-    ignoreScrollRef.current = true;
-    const generation = generationRef.current + 1;
-    generationRef.current = generation;
-    scroller.scrollTop = target;
-    const release = () => {
-      if (generationRef.current !== generation) return;
-      ignoreScrollRef.current = false;
-    };
-    scroller.addEventListener("scrollend", release, { once: true });
-    const timeout = window.setTimeout(release, 120);
-    return () => {
-      window.clearTimeout(timeout);
-      scroller.removeEventListener("scrollend", release);
-    };
+    if (userScrollingRef.current || pointerDownRef.current) return;
+    const logical = drumLogicalIndexFromScroll(
+      scroller.scrollTop,
+      DRUM_ITEM_HEIGHT_PX,
+      values.length,
+    );
+    if (logical === scrollIndex) return;
+    writeScrollTop(
+      drumLoopScrollIndex(scrollIndex, values.length) * DRUM_ITEM_HEIGHT_PX,
+    );
   }, [scrollIndex, values.length]);
 
-  const commitCentered = () => {
+  const settle = () => {
     const scroller = scrollerRef.current;
-    if (!scroller || ignoreScrollRef.current || !touchedRef.current) return;
+    if (!scroller || pointerDownRef.current) return;
+    clearIdleTimer();
+    let top = scroller.scrollTop;
+    const shifted = drumLoopShiftScrollTop(
+      top,
+      DRUM_ITEM_HEIGHT_PX,
+      values.length,
+    );
+    if (shifted != null) top = shifted;
+    top = drumSnapScrollTop(top, DRUM_ITEM_HEIGHT_PX);
+    const shiftedAgain = drumLoopShiftScrollTop(
+      top,
+      DRUM_ITEM_HEIGHT_PX,
+      values.length,
+    );
+    if (shiftedAgain != null) top = shiftedAgain;
+    writeScrollTop(top);
+    userScrollingRef.current = false;
     const next =
       values[
-        drumLogicalIndexFromScroll(
-          scroller.scrollTop,
-          DRUM_ITEM_HEIGHT_PX,
-          values.length,
-        )
+        drumLogicalIndexFromScroll(top, DRUM_ITEM_HEIGHT_PX, values.length)
       ];
     if (next === undefined || next === value) return;
     onSelect(next);
   };
 
-  const handleScroll = () => {
-    const scroller = scrollerRef.current;
-    if (!scroller) return;
-    const shifted = drumLoopShiftScrollTop(
-      scroller.scrollTop,
-      DRUM_ITEM_HEIGHT_PX,
-      values.length,
-    );
-    if (shifted != null) {
-      scroller.scrollTop = shifted;
-    }
-    setCenteredIndex(
-      drumLogicalIndexFromScroll(
-        scroller.scrollTop,
-        DRUM_ITEM_HEIGHT_PX,
-        values.length,
-      ),
-    );
-    if (settleTimerRef.current != null) {
-      window.clearTimeout(settleTimerRef.current);
-    }
-    settleTimerRef.current = window.setTimeout(() => {
-      settleTimerRef.current = null;
-      commitCentered();
-    }, 80);
-  };
-
-  const handleScrollEnd = () => {
-    if (settleTimerRef.current != null) {
-      window.clearTimeout(settleTimerRef.current);
-      settleTimerRef.current = null;
-    }
-    commitCentered();
+  const scheduleSettle = () => {
+    clearIdleTimer();
+    idleTimerRef.current = window.setTimeout(() => {
+      idleTimerRef.current = null;
+      settle();
+    }, SCROLL_IDLE_MS);
   };
 
   return (
@@ -158,13 +159,21 @@ function DrumColumn({
           aria-label={label}
           className="relative z-10 touch-pan-y snap-y snap-mandatory scrollbar-none overflow-y-auto overscroll-y-contain [&::-webkit-scrollbar]:hidden"
           style={{ height: DRUM_VISIBLE_COUNT * DRUM_ITEM_HEIGHT_PX }}
-          onScroll={handleScroll}
-          onScrollEnd={handleScrollEnd}
+          onScroll={() => {
+            if (programmaticRef.current || pointerDownRef.current) return;
+            userScrollingRef.current = true;
+            scheduleSettle();
+          }}
+          onScrollEnd={() => {
+            if (programmaticRef.current || pointerDownRef.current) return;
+            settle();
+          }}
           onPointerDown={(event) => {
-            touchedRef.current = true;
-            ignoreScrollRef.current = false;
+            pointerDownRef.current = true;
+            userScrollingRef.current = true;
             pointerStartRef.current = { x: event.clientX, y: event.clientY };
             draggedRef.current = false;
+            clearIdleTimer();
           }}
           onPointerMove={(event) => {
             const start = pointerStartRef.current;
@@ -175,10 +184,17 @@ function DrumColumn({
               draggedRef.current = true;
             }
           }}
+          onPointerUp={() => {
+            pointerDownRef.current = false;
+            scheduleSettle();
+          }}
+          onPointerCancel={() => {
+            pointerDownRef.current = false;
+            scheduleSettle();
+          }}
           onKeyDown={(event) => {
             if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
             event.preventDefault();
-            touchedRef.current = true;
             const delta = event.key === "ArrowUp" ? -1 : 1;
             const nextIndex =
               (scrollIndex + delta + values.length) % values.length;
@@ -189,7 +205,7 @@ function DrumColumn({
         >
           <div aria-hidden style={{ height: DRUM_PAD_PX }} />
           {Array.from({ length: DRUM_LOOP_COPIES }, (_, copy) =>
-            values.map((item, index) => {
+            values.map((item) => {
               const isMiddleCopy = copy === 1;
               const selected = isMiddleCopy && item === value;
               return (
@@ -202,7 +218,7 @@ function DrumColumn({
                   aria-label={formatLabel(item)}
                   className={cn(
                     "flex w-full snap-center items-center justify-center text-sm tabular-nums",
-                    index === shownIndex
+                    item === value
                       ? "text-foreground font-medium"
                       : "text-muted-foreground",
                   )}
@@ -213,7 +229,11 @@ function DrumColumn({
                       event.stopPropagation();
                       return;
                     }
-                    touchedRef.current = true;
+                    const loopIndex = Math.round(
+                      (event.currentTarget.offsetTop - DRUM_PAD_PX) /
+                        DRUM_ITEM_HEIGHT_PX,
+                    );
+                    writeScrollTop(loopIndex * DRUM_ITEM_HEIGHT_PX);
                     onSelect(item);
                   }}
                 >

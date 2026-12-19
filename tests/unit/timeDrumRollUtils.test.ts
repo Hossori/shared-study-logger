@@ -6,6 +6,7 @@ import {
 	drumLogicalIndexFromScroll,
 	drumLoopScrollIndex,
 	drumLoopShiftScrollTop,
+	drumSnapScrollTop,
 	drumValueIndex,
 	nearestDrumMinute,
 } from "../../src/react-app/features/records/form/timeDrumRollUtils";
@@ -61,5 +62,9 @@ describe("timeDrumRollUtils", () => {
 		expect(drumLoopShiftScrollTop(48 * 36, 36, 24)).toBe(24 * 36);
 		expect(drumLoopShiftScrollTop(12 * 36 - 1, 36, 12)).toBe(24 * 36 - 1);
 		expect(drumLoopShiftScrollTop(24 * 36, 36, 12)).toBe(12 * 36);
+		expect(drumLoopShiftScrollTop(0, 36, 12)).toBe(12 * 36);
+		expect(drumLoopShiftScrollTop(36 * 36, 36, 12)).toBe(12 * 36);
+		expect(drumSnapScrollTop(36 * 2 + 10, 36)).toBe(36 * 2);
+		expect(drumSnapScrollTop(36 * 2 + 20, 36)).toBe(36 * 3);
 	});
 });
