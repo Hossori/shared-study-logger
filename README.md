@@ -277,10 +277,27 @@ Push通知有効化までのE2E動作確認を行うことを推奨します。
 
 本番の D1 / KV / Queue とは別リソースの Worker `shared-study-logger-preview` で確認する。
 `pnpm run deploy`（`wrangler deploy`）は本番に出すので使わない。
+preview は共有環境なので、後から出した PR が Worker と D1 を上書きする。
+
+`develop` 向けの同一リポジトリ PR では、write 権限のあるユーザーが `/preview` とだけコメントすると
+`.github/workflows/preview.yml` が `preview` ラベルを付け、既存 CI の成功後に preview を更新する。
+ラベルが付いている間は、その PR への push ごとに再デプロイする。止めるときは `/preview-off` とコメントするか、
+`preview` ラベルを外す。Ready 化では preview しない。成功しても PR へはコメントしない。
+結果は Actions の **Deploy preview** で確認する。
+
+`issue_comment` は default branch（`main`）上の workflow だけが動く。`/preview` が効くのは
+`preview.yml` が `develop` 経由で `main` に入ったあと。
+
+GitHub Settings → Environments に `preview` を作成し、
+`CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` を Environment secrets として設定する。
+Required reviewers は付けない。トークンは対象アカウントに限定し、Worker デプロイには Workers Scripts: Edit、
+D1 適用には D1 Edit を付与する。本番 Environment `production` の secrets は preview job からは読まない。
+
+手元から出す場合:
 
 ```bash
-CLOUDFLARE_ENV=preview pnpm build
-pnpm exec wrangler d1 migrations apply shared-study-logger-db-preview --remote --env preview
+pnpm run build:preview
+pnpm run migrate:preview
 pnpm run deploy:preview
 ```
 
