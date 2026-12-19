@@ -101,10 +101,40 @@ export async function fillStudyDatetime(
   await dateButton.click();
   await expect(datePicker).toBeHidden();
 
-  const startInput = dialog.locator(`#${idPrefix}-startTime`);
-  await startInput.fill(
-    `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
+  await pickDrumTime(page, dialog, idPrefix, "start", hour, minute);
+}
+
+/** デフォルト時刻 UI（5 分刻みドラム）で時・分を選んで閉じる。 */
+async function pickDrumTime(
+  page: Page,
+  dialog: ReturnType<typeof studyTimeDialog>,
+  idPrefix: string,
+  part: "start" | "end",
+  hour: number,
+  minute: number,
+): Promise<void> {
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
+    throw new Error(`drum roll hour must be 0-23, got ${hour}`);
+  }
+  if (minute % 5 !== 0 || minute < 0 || minute > 55) {
+    throw new Error(`drum roll minutes must be a multiple of 5, got ${minute}`);
+  }
+  const trigger = dialog.locator(
+    `#${idPrefix}-${part === "start" ? "startTime" : "endTime"}`,
   );
+  const picker = page.locator(
+    `#${idPrefix}-${part === "start" ? "start" : "end"}-time-picker`,
+  );
+  if ((await trigger.getAttribute("aria-expanded")) !== "true") {
+    await trigger.click();
+  }
+  await expect(picker).toBeVisible();
+  await picker.locator(`#${idPrefix}-${part}-hour-${hour}`).click();
+  await picker.locator(`#${idPrefix}-${part}-minute-${minute}`).click();
+  if ((await trigger.getAttribute("aria-expanded")) === "true") {
+    await trigger.click();
+  }
+  await expect(picker).toBeHidden();
 }
 
 export async function setStudyDurationFromPicker(

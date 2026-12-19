@@ -11,7 +11,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldTitle } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   Popover,
   PopoverContent,
@@ -33,6 +32,7 @@ import type { TimeInputMode } from "@shared/schemas";
 import { DURATION_MINUTES_MAX } from "@shared/schemas";
 import AnalogClock from "./AnalogClock";
 import PickerComboboxTrigger from "./PickerComboboxTrigger";
+import TimeDrumRoll from "./TimeDrumRoll";
 import {
   addDurationToClock,
   clampDurationDraft,
@@ -91,30 +91,6 @@ const overlayPosition = {
   collisionAvoidance: { side: "shift" as const, align: "shift" as const },
 };
 
-function toNativeTimeValue(hour: number, minute: number): string {
-  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-}
-
-function parseNativeTimeValue(
-  value: string,
-): { hour: number; minute: number } | null {
-  const match = /^(\d{2}):(\d{2})$/.exec(value);
-  if (!match) return null;
-  const hour = Number(match[1]);
-  const minute = Number(match[2]);
-  if (
-    !Number.isInteger(hour) ||
-    !Number.isInteger(minute) ||
-    hour < 0 ||
-    hour > 23 ||
-    minute < 0 ||
-    minute > 59
-  ) {
-    return null;
-  }
-  return { hour, minute };
-}
-
 function FutureDatetimeWarning() {
   return (
     <span className="inline-flex max-w-full flex-wrap items-center gap-1 text-sm text-orange-600 dark:text-orange-400">
@@ -124,59 +100,67 @@ function FutureDatetimeWarning() {
   );
 }
 
-interface DefaultTimeInputProps {
-  id: string;
+interface TimeDrumPickerProps {
+  triggerId: string;
+  pickerId: string;
+  drumIdPrefix: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   hour: number;
   minute: number;
-  displayHour: number;
+  label: string;
   ariaLabel: string;
   disabled?: boolean;
-  onChange: (hour: number, minute: number) => void;
+  truncateLabel?: boolean;
+  onHourChange: (hour: number) => void;
+  onMinuteChange: (minute: number) => void;
 }
 
-function DefaultTimeInput({
-  id,
+function TimeDrumPicker({
+  triggerId,
+  pickerId,
+  drumIdPrefix,
+  open,
+  onOpenChange,
   hour,
   minute,
-  displayHour,
+  label,
   ariaLabel,
   disabled,
-  onChange,
-}: DefaultTimeInputProps) {
-  const showNextDay = displayHour >= 24;
-  const label = formatClockTime(showNextDay ? displayHour : hour, minute);
+  truncateLabel = true,
+  onHourChange,
+  onMinuteChange,
+}: TimeDrumPickerProps) {
   return (
-    <div className="relative w-full min-w-0">
-      <PickerComboboxTrigger
-        id={`${id}-face`}
-        open={false}
-        icon={Clock}
-        aria-label={ariaLabel}
-        aria-controls={`${id}-picker`}
-        aria-hidden
-        tabIndex={-1}
-        className="pointer-events-none w-full"
-        truncateLabel={false}
-        disabled={disabled}
-      >
-        {label}
-      </PickerComboboxTrigger>
-      <Input
-        id={id}
-        type="time"
-        lang="ja"
-        step={60}
-        disabled={disabled}
-        aria-label={`${ariaLabel} ${label}`}
-        value={toNativeTimeValue(hour, minute)}
-        className="absolute inset-0 z-10 cursor-pointer opacity-0"
-        onChange={(event) => {
-          const parsed = parseNativeTimeValue(event.target.value);
-          if (!parsed) return;
-          onChange(parsed.hour, parsed.minute);
-        }}
+    <Popover open={open} onOpenChange={onOpenChange} modal>
+      <PopoverTrigger
+        render={
+          <PickerComboboxTrigger
+            id={triggerId}
+            open={open}
+            icon={Clock}
+            aria-label={ariaLabel}
+            aria-controls={pickerId}
+            aria-haspopup="dialog"
+            className="w-full min-w-0"
+            truncateLabel={truncateLabel}
+            disabled={disabled}
+          >
+            {label}
+          </PickerComboboxTrigger>
+        }
       />
-    </div>
+      <PopoverContent id={pickerId} {...overlayPosition} className="w-auto p-3">
+        <PopoverTitle className="sr-only">{ariaLabel}</PopoverTitle>
+        <TimeDrumRoll
+          idPrefix={drumIdPrefix}
+          hour={hour}
+          minute={minute}
+          onHourChange={onHourChange}
+          onMinuteChange={onMinuteChange}
+        />
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -490,19 +474,25 @@ export default function StudyDatetimeField({
               </Popover>
 
               {userTimeInputMode === "default" ? (
-                <DefaultTimeInput
-                  id={startTriggerId}
+                <TimeDrumPicker
+                  triggerId={startTriggerId}
+                  pickerId={startPickerId}
+                  drumIdPrefix={`${idPrefix}-start`}
+                  open={openPicker === "start"}
+                  onOpenChange={togglePicker("start")}
                   hour={draft.startHour}
                   minute={draft.startMinute}
-                  displayHour={draft.startHour}
+                  label={formatClockTime(draft.startHour, draft.startMinute)}
                   ariaLabel="開始時刻"
                   disabled={!timesReady}
-                  onChange={(hour, minute) =>
+                  onHourChange={(hour) =>
                     setDraft((current) =>
-                      withEndFromDuration(current, {
-                        startHour: hour,
-                        startMinute: minute,
-                      }),
+                      withEndFromDuration(current, { startHour: hour }),
+                    )
+                  }
+                  onMinuteChange={(minute) =>
+                    setDraft((current) =>
+                      withEndFromDuration(current, { startMinute: minute }),
                     )
                   }
                 />
@@ -561,20 +551,40 @@ export default function StudyDatetimeField({
                   </span>
 
                   {userTimeInputMode === "default" ? (
-                    <DefaultTimeInput
-                      id={endTriggerId}
+                    <TimeDrumPicker
+                      triggerId={endTriggerId}
+                      pickerId={endPickerId}
+                      drumIdPrefix={`${idPrefix}-end`}
+                      open={openPicker === "end"}
+                      onOpenChange={togglePicker("end")}
                       hour={draft.endClockHour}
                       minute={draft.endClockMinute}
-                      displayHour={draft.endDisplayHour}
+                      label={formatClockTime(
+                        draft.endDisplayHour,
+                        draft.endDisplayMinute,
+                      )}
                       ariaLabel="終了時刻"
+                      truncateLabel={false}
                       disabled={!timesReady}
-                      onChange={(hour, minute) =>
+                      onHourChange={(hour) =>
                         setDraft((current) =>
                           withEndFromDuration(current, {
                             durationMinutes: durationFromStartAndEndClock(
                               current.startHour,
                               current.startMinute,
                               hour,
+                              current.endClockMinute,
+                            ),
+                          }),
+                        )
+                      }
+                      onMinuteChange={(minute) =>
+                        setDraft((current) =>
+                          withEndFromDuration(current, {
+                            durationMinutes: durationFromStartAndEndClock(
+                              current.startHour,
+                              current.startMinute,
+                              current.endClockHour,
                               minute,
                             ),
                           }),
