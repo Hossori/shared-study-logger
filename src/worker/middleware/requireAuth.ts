@@ -37,6 +37,11 @@ export const requireAuth = createMiddleware<{
     return c.json({ error: "unauthorized" }, 401);
   }
 
+  const sessionVersion = user.session_version ?? 0;
+  if (session.sessionVersion !== sessionVersion) {
+    return c.json({ error: "unauthorized" }, 401);
+  }
+
   c.set("user", toUser(user));
 
   await next();

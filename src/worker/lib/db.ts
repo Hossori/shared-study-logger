@@ -30,6 +30,7 @@ export interface UserRow {
   bio: string | null;
   avatar_key: string | null;
   time_input_mode: string;
+  session_version: number;
   created_at: string;
 }
 
@@ -214,6 +215,21 @@ export async function updateUserPassword(
     .run();
 }
 
+/** パスワード変更後に既存セッションを無効化するため session_version を進める。 */
+export async function bumpUserSessionVersion(
+  db: D1Database,
+  userId: string,
+): Promise<number | null> {
+  await db
+    .prepare(
+      "UPDATE users SET session_version = session_version + 1 WHERE id = ?",
+    )
+    .bind(userId)
+    .run();
+  const row = await getUserById(db, userId);
+  return row?.session_version ?? null;
+}
+
 /** 全ユーザーを作成順で返す（管理用。password は UserRow に含まれるが API では toUser する）。 */
 export async function listUsers(db: D1Database): Promise<UserRow[]> {
   const { results } = await db
@@ -375,7 +391,7 @@ export async function listAllGroupsWithMembers(
     .prepare(
       `SELECT gm.group_id,
               u.id, u.email, u.password_hash, u.password_salt, u.display_name,
-              u.role, u.bio, u.avatar_key, u.time_input_mode, u.created_at
+              u.role, u.bio, u.avatar_key, u.time_input_mode, u.session_version, u.created_at
        FROM group_members gm
        INNER JOIN users u ON u.id = gm.user_id
        ORDER BY gm.joined_at ASC, u.id ASC`,
@@ -913,21 +929,40 @@ export interface UpsertPushSubscriptionInput {
   userAgent?: string | null;
 }
 
-/** endpointをユニークキーとしてupsertする(同一端末からの再登録に対応)。 */
+export async function getPushSubscriptionByEndpoint(
+  db: D1Database,
+  endpoint: string,
+): Promise<PushSubscriptionRow | null> {
+  const row = await db
+    .prepare("SELECT * FROM push_subscriptions WHERE endpoint = ?")
+    .bind(endpoint)
+    .first<PushSubscriptionRow>();
+  return row ?? null;
+}
+
+/**
+ * endpointをユニークキーとして upsert する（同一端末からの再登録に対応）。
+ * 既存行の所有者が別人なら更新せず `"conflict"` を返す。
+ */
 export async function upsertPushSubscription(
   db: D1Database,
   input: UpsertPushSubscriptionInput,
-): Promise<void> {
+): Promise<"ok" | "conflict"> {
+  const existing = await getPushSubscriptionByEndpoint(db, input.endpoint);
+  if (existing && existing.user_id !== input.userId) {
+    return "conflict";
+  }
+
   const now = new Date().toISOString();
   await db
     .prepare(
       `INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth_key, user_agent, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(endpoint) DO UPDATE SET
-         user_id = excluded.user_id,
          p256dh = excluded.p256dh,
          auth_key = excluded.auth_key,
-         user_agent = excluded.user_agent`,
+         user_agent = excluded.user_agent
+       WHERE push_subscriptions.user_id = excluded.user_id`,
     )
     .bind(
       input.id,
@@ -939,6 +974,12 @@ export async function upsertPushSubscription(
       now,
     )
     .run();
+
+  const stored = await getPushSubscriptionByEndpoint(db, input.endpoint);
+  if (!stored || stored.user_id !== input.userId) {
+    return "conflict";
+  }
+  return "ok";
 }
 
 export async function deletePushSubscriptionByEndpoint(
