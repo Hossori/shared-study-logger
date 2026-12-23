@@ -1,12 +1,10 @@
 name: Preview
 
 on:
-  issue_comment:
-    types: [created]
   pull_request:
     types: [labeled, synchronize, reopened]
     branches: [develop]
-  # 既に preview ラベルがある PR へ再度 /preview したときの再デプロイ用。
+  # ラベル済み PR を、push せずに再デプロイするとき用。
   workflow_dispatch:
     inputs:
       pr_number:
@@ -18,88 +16,6 @@ permissions:
   contents: read
 
 jobs:
-  handle-comment:
-    name: Handle preview comment
-    if: github.event_name == 'issue_comment' && github.event.issue.pull_request
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    concurrency:
-      group: preview-comment-${{ github.event.issue.number }}
-      cancel-in-progress: false
-    permissions:
-      actions: write
-      contents: read
-      issues: write
-      pull-requests: write
-    steps:
-      - name: Apply or remove preview label
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          COMMENT_BODY: ${{ github.event.comment.body }}
-          COMMENTER: ${{ github.event.comment.user.login }}
-          PR_NUMBER: ${{ github.event.issue.number }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          command="$(printf '%s' "$COMMENT_BODY" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
-          if [[ "$command" != "/preview" && "$command" != "/preview-off" ]]; then
-            echo "Ignoring comment that is not a preview command."
-            exit 0
-          fi
-
-          permission_json="$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${COMMENTER}/permission" || true)"
-          role="$(jq -r '.role_name // .permission // empty' <<< "$permission_json")"
-          case "$role" in
-            admin|maintain|write) ;;
-            *)
-              echo "Ignoring preview command from unauthorized user."
-              exit 0
-              ;;
-          esac
-
-          pr_json="$(gh pr view "$PR_NUMBER" --json baseRefName,headRepository,headRepositoryOwner,isCrossRepository,labels,state)"
-          state="$(jq -r '.state' <<< "$pr_json")"
-          base_ref="$(jq -r '.baseRefName' <<< "$pr_json")"
-          cross_repo="$(jq -r '.isCrossRepository' <<< "$pr_json")"
-          head_owner="$(jq -r '.headRepositoryOwner.login' <<< "$pr_json")"
-          head_name="$(jq -r '.headRepository.name' <<< "$pr_json")"
-          has_label="$(jq -r '[.labels[].name] | index("preview") != null' <<< "$pr_json")"
-
-          if [[ "$state" != "OPEN" ]]; then
-            echo "Ignoring preview command on a non-open PR."
-            exit 0
-          fi
-          if [[ "$base_ref" != "develop" ]]; then
-            echo "Ignoring preview command on a PR that does not target develop."
-            exit 0
-          fi
-          if [[ "$cross_repo" == "true" || "${head_owner}/${head_name}" != "$GITHUB_REPOSITORY" ]]; then
-            echo "Ignoring preview command on a fork PR."
-            exit 0
-          fi
-
-          if [[ "$command" == "/preview-off" ]]; then
-            if [[ "$has_label" == "true" ]]; then
-              gh pr edit "$PR_NUMBER" --remove-label preview
-            else
-              echo "preview label is already absent."
-            fi
-            exit 0
-          fi
-
-          if ! gh label list --limit 200 --json name --jq '.[].name' | grep -Fxq preview; then
-            gh label create preview --color 1D76DB --description "Shared preview deploy is enabled for this PR"
-          fi
-
-          if [[ "$has_label" == "true" ]]; then
-            gh workflow run preview.yml --ref "${GITHUB_REF_NAME}" -f "pr_number=${PR_NUMBER}"
-            echo "preview label already present; requested redeploy of PR #${PR_NUMBER}."
-            exit 0
-          fi
-
-          gh pr edit "$PR_NUMBER" --add-label preview
-
   deploy:
     name: Deploy preview
     if: >-

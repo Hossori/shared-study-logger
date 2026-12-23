@@ -279,14 +279,16 @@ Push通知有効化までのE2E動作確認を行うことを推奨します。
 `pnpm run deploy`（`wrangler deploy`）は本番に出すので使わない。
 preview は共有環境なので、後から出した PR が Worker と D1 を上書きする。
 
-`develop` 向けの同一リポジトリ PR では、write 権限のあるユーザーが `/preview` とだけコメントすると
-`.github/workflows/preview.yml` が `preview` ラベルを付け、既存 CI の成功後に preview を更新する。
-ラベルが付いている間は、その PR への push ごとに再デプロイする。止めるときは `/preview-off` とコメントするか、
-`preview` ラベルを外す。Ready 化では preview しない。成功しても PR へはコメントしない。
+`develop` 向けの同一リポジトリ PR に `preview` ラベルを付けると、
+`.github/workflows/preview.yml` が既存 CI の成功後に preview を更新する。
+ラベルが付いている間は、その PR への push ごとに再デプロイする。止めるときは `preview` ラベルを外す。
+Ready 化では preview しない。成功しても PR へはコメントしない。
 結果は Actions の **Deploy preview** で確認する。
+ラベルを外して付け直すか、Actions から **Preview** を手動実行すると、push なしでも再デプロイできる。
 
-`issue_comment` は default branch（`main`）上の workflow だけが動く。`/preview` が効くのは
-`preview.yml` が `develop` 経由で `main` に入ったあと。
+ラベルは GitHub 上で手で付けても、エージェントに付けさせてもよい。
+人が付けたラベルも、エージェントや GitHub App が付けたラベルも `labeled` として workflow を起動する。
+リポジトリに `preview` ラベルが無ければ、先に作成する。
 
 GitHub Settings → Environments に `preview` を作成し、
 `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` を Environment secrets として設定する。
