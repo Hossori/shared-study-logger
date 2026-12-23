@@ -277,20 +277,46 @@ Push通知有効化までのE2E動作確認を行うことを推奨します。
 
 本番の D1 / KV / Queue とは別リソースの Worker `shared-study-logger-preview` で確認する。
 `pnpm run deploy`（`wrangler deploy`）は本番に出すので使わない。
+preview は共有環境なので、後から出した PR が Worker と D1 を上書きする。
+URL は `https://shared-study-logger-preview.<subdomain>.workers.dev`。
+Queue は未接続のため Web Push は送らない。
+
+#### 事前準備
+
+自動デプロイの前に、次を済ませる。
+
+1. リポジトリに `preview` ラベルを作成する
+2. GitHub Settings → Environments に `preview` を作成する。Required reviewers は付けない
+3. Environment `preview` に `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` を設定する
+4. トークンは対象アカウントに限定し、Worker デプロイには Workers Scripts: Edit、
+   D1 適用には D1 Edit を付与する
+5. VAPID は `pnpm exec wrangler secret put <NAME> --env preview` で preview Worker にだけ入れる
+
+#### 手動デプロイ
+
+手元から出す場合:
 
 ```bash
-CLOUDFLARE_ENV=preview pnpm build
-pnpm exec wrangler d1 migrations apply shared-study-logger-db-preview --remote --env preview
+pnpm run build:preview
+pnpm run migrate:preview
 pnpm run deploy:preview
 ```
-
-URL は `https://shared-study-logger-preview.<subdomain>.workers.dev`。
-Queue は未接続のため Web Push は送らない。VAPID は
-`pnpm exec wrangler secret put <NAME> --env preview` で preview Worker にだけ入れる。
 
 `node scripts/seed-users.mjs --remote` は本番 D1 向けなので使わない。
 preview D1 へ SQL を流す場合は
 `pnpm exec wrangler d1 execute shared-study-logger-db-preview --remote --env preview`。
+
+#### 自動デプロイ
+
+`develop` 向けの同一リポジトリ PR に `preview` ラベルを付けると、
+`.github/workflows/preview.yml` が既存 CI の成功後に preview を更新する。
+ラベルが付いている間は、その PR への push ごとに再デプロイする。止めるときは `preview` ラベルを外す。
+Ready 化では preview しない。成功しても PR へはコメントしない。
+結果は Actions の **Deploy preview** で確認する。
+ラベルを外して付け直すか、Actions から **Preview** を手動実行すると、push なしでも再デプロイできる。
+
+ラベルは GitHub 上で手で付けても、エージェントに付けさせてもよい。
+人が付けたラベルも、エージェントや GitHub App が付けたラベルも `labeled` として workflow を起動する。
 
 ## Cloudflareリソース一覧（本番）
 
