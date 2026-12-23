@@ -17,8 +17,16 @@ import { requireClientApiVersion } from "./middleware/requireClientApiVersion";
 import { getPushSubscriptionsForUser } from "./lib/db";
 import { jsonParsed } from "./lib/httpSchema";
 import { sendPushNotification, type PushQueueMessage } from "./lib/push";
+import { SECURITY_HEADERS } from "./lib/securityHeaders";
 
 const app = new Hono<{ Bindings: Env; Variables: AuthVariables }>();
+
+app.use("*", async (c, next) => {
+  await next();
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    c.header(name, value);
+  }
+});
 
 // API ルートの最初にクライアント API 版を検証する。
 // 認証・Pushを含め、古いクライアントは他のミドルウェアやルートへ到達させない。

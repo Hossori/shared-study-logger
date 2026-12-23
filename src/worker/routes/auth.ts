@@ -22,6 +22,8 @@ import {
   DUMMY_LOGIN_SALT_HEX,
   generateSaltHex,
   hashPassword,
+  needsPasswordRehash,
+  PBKDF2_ITERATIONS,
   verifyPassword,
 } from "../lib/auth";
 import {
@@ -59,13 +61,28 @@ authRoutes.post("/login", async (c) => {
     return c.json({ error: "invalid_credentials" }, 401);
   }
 
+  const storedIterations =
+    userRow.password_iterations ?? PBKDF2_ITERATIONS;
   const isValid = await verifyPassword(
     password,
     userRow.password_salt,
     userRow.password_hash,
+    storedIterations,
   );
   if (!isValid) {
     return c.json({ error: "invalid_credentials" }, 401);
+  }
+
+  if (needsPasswordRehash(storedIterations)) {
+    const salt = generateSaltHex();
+    const hash = await hashPassword(password, salt);
+    await updateUserPassword(
+      c.env.DB,
+      userRow.id,
+      hash,
+      salt,
+      PBKDF2_ITERATIONS,
+    );
   }
 
   const { token } = await createSession(c.env.SESSIONS, userRow.id);
@@ -90,7 +107,12 @@ authRoutes.post("/logout", requireAuth, async (c) => {
   if (token) {
     await destroySession(c.env.SESSIONS, token);
   }
-  deleteCookie(c, SESSION_COOKIE_NAME, { path: "/" });
+  const isHttps = new URL(c.req.url).protocol === "https:";
+  deleteCookie(c, SESSION_COOKIE_NAME, {
+    path: "/",
+    secure: isHttps,
+    sameSite: "Lax",
+  });
   return jsonParsed(c, OkResponseSchema, { ok: true });
 });
 
@@ -162,6 +184,7 @@ authRoutes.post("/password", requireAuth, async (c) => {
     currentPassword,
     userRow.password_salt,
     userRow.password_hash,
+    userRow.password_iterations ?? PBKDF2_ITERATIONS,
   );
   if (!isValid) {
     return c.json({ error: "invalid_credentials" }, 401);
@@ -169,7 +192,13 @@ authRoutes.post("/password", requireAuth, async (c) => {
 
   const salt = generateSaltHex();
   const hash = await hashPassword(newPassword, salt);
-  await updateUserPassword(c.env.DB, authUser.id, hash, salt);
+  await updateUserPassword(
+    c.env.DB,
+    authUser.id,
+    hash,
+    salt,
+    PBKDF2_ITERATIONS,
+  );
 
   return jsonParsed(c, OkResponseSchema, { ok: true });
 });

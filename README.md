@@ -252,9 +252,10 @@ pnpm exec wrangler d1 time-travel restore shared-study-logger-db --bookmark=<boo
 ### 3. 本番シードの投入（任意）
 
 ```bash
-node scripts/seed-users.mjs --remote
+ALLOW_REMOTE_SEED=1 node scripts/seed-users.mjs --remote
 ```
 
+`--remote` は `ALLOW_REMOTE_SEED=1` が無いと失敗する。
 サンプルパスワード（`ChangeMe123!`）をそのまま本番で使わないよう、
 スクリプト内の値を実運用者向けに変更するか、投入後にパスワードを変更する手段を用意してください。
 

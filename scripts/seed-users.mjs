@@ -7,14 +7,14 @@
  * グループメンバーシップ・学習記録（2つ目のグループに61件: 偶数indexはテストユーザー投稿、
  * 奇数indexは管理者投稿 → test=30 / admin=31）を投入する。
  *
- * パスワードはWeb CryptoのPBKDF2（SHA-256, 100,000 iterations, 32byte導出）で
+ * パスワードはWeb CryptoのPBKDF2（SHA-256, 600,000 iterations, 32byte導出）で
  * ハッシュ化する。これは `src/worker/lib/auth.ts`（backend-auth）で実装される
  * ログイン検証ロジックと同一アルゴリズムを使う想定。
  *
  * 使い方:
  *   node scripts/seed-users.mjs            # ローカルD1(--local)に投入（重複は無視）
  *   node scripts/seed-users.mjs --reset    # ローカルD1を削除してからマイグレーション→投入
- *   node scripts/seed-users.mjs --remote   # 本番D1(--remote)に投入
+ *   ALLOW_REMOTE_SEED=1 node scripts/seed-users.mjs --remote   # 本番D1(--remote)に投入
  *
  * 生成したSQLは `scripts/.seed-output.sql` にも書き出すので、
  * `wrangler d1 execute` が使えない環境では手動実行することもできる。
@@ -26,7 +26,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const DB_NAME = "shared-study-logger-db";
-const PBKDF2_ITERATIONS = 100_000;
+const PBKDF2_ITERATIONS = 600_000;
 
 /** @type {{ id: string, email: string, password: string, displayName: string, role: "ADMIN" | "USER" }[]} */
 const SAMPLE_USERS = [
@@ -161,7 +161,7 @@ async function buildSeedSql() {
     SAMPLE_USERS.map(async (user) => {
       const salt = generateSaltHex();
       const passwordHash = await hashPassword(user.password, salt);
-      return `INSERT OR IGNORE INTO users (id, email, password_hash, password_salt, display_name, role, created_at) VALUES ('${user.id}', '${sqlEscape(user.email)}', '${passwordHash}', '${salt}', '${sqlEscape(user.displayName)}', '${user.role}', '${now}');`;
+      return `INSERT OR IGNORE INTO users (id, email, password_hash, password_salt, password_iterations, display_name, role, created_at) VALUES ('${user.id}', '${sqlEscape(user.email)}', '${passwordHash}', '${salt}', ${PBKDF2_ITERATIONS}, '${sqlEscape(user.displayName)}', '${user.role}', '${now}');`;
     }),
   );
 
@@ -229,6 +229,14 @@ function main() {
 
   if (reset && remote) {
     console.error("❌ --reset はローカル専用です。--remote と併用できません。");
+    process.exitCode = 1;
+    return;
+  }
+
+  if (remote && process.env.ALLOW_REMOTE_SEED !== "1") {
+    console.error(
+      "❌ --remote は ALLOW_REMOTE_SEED=1 のときだけ実行できます。本番投入後はサンプルパスワードを必ず変更してください。",
+    );
     process.exitCode = 1;
     return;
   }

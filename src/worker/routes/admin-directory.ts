@@ -14,7 +14,7 @@ import {
   type User,
 } from "@shared/schemas";
 import { jsonParsed, parseResourceId } from "../lib/httpSchema";
-import { generateSaltHex, hashPassword } from "../lib/auth";
+import { generateSaltHex, hashPassword, PBKDF2_ITERATIONS } from "../lib/auth";
 import {
   addGroupMember,
   createGroup,
@@ -77,6 +77,7 @@ adminUsersRoutes.post("/", async (c) => {
     email: parsed.data.email,
     passwordHash,
     passwordSalt,
+    passwordIterations: PBKDF2_ITERATIONS,
     displayName: parsed.data.displayName,
   });
 
