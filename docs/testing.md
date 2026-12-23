@@ -84,6 +84,8 @@ Push 実送信・購読 UI・PWA / Service Worker / iOS 実機は [manual-checkl
 | `pnpm openapi:check` | Orval 再生成で `shared/generated/api.zod.ts` が変わらないこと。`info.version` とヘッダ pattern がクライアント API 版と一致すること（失敗時は `pnpm openapi:generate`） |
 | `pnpm run typecheck` | `tsc -b` |
 
+CI の Quality job は上記に加え `pnpm audit --prod --audit-level high` を実行する。本番依存に high 以上の既知脆弱性がある場合は失敗する。
+
 - 画面契約（UI・アクセシブルネーム・ルーティング・記録 CRUD）に触れる変更では `pnpm test:e2e` を含める
 - API / Worker 契約の変更では `pnpm test:worker` を含める
 - ドキュメントのみなどコードに影響しない変更は省略可。判断に迷う場合は実行する
