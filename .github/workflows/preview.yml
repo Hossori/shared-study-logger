@@ -46,6 +46,9 @@ jobs:
       checks: read
       contents: read
       pull-requests: read
+    env:
+      # checkout 前の gh は git remote が無く、repo を推定できない。
+      GH_REPO: ${{ github.repository }}
     steps:
       - name: Resolve preview target
         id: target
@@ -59,7 +62,7 @@ jobs:
           set -euo pipefail
 
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            pr_json="$(gh pr view "$PR_NUMBER" --json baseRefName,headRefOid,headRepository,headRepositoryOwner,isCrossRepository,labels,state)"
+            pr_json="$(gh pr view "$PR_NUMBER" --repo "$GH_REPO" --json baseRefName,headRefOid,headRepository,headRepositoryOwner,isCrossRepository,labels,state)"
             state="$(jq -r '.state' <<< "$pr_json")"
             base_ref="$(jq -r '.baseRefName' <<< "$pr_json")"
             cross_repo="$(jq -r '.isCrossRepository' <<< "$pr_json")"
@@ -93,7 +96,7 @@ jobs:
           deadline=$((SECONDS + 2400))
 
           while (( SECONDS < deadline )); do
-            runs_json="$(gh run list --workflow ci.yml --commit "$SHA" --limit 20 --json status,conclusion,createdAt,event)"
+            runs_json="$(gh run list --repo "$GH_REPO" --workflow ci.yml --commit "$SHA" --limit 20 --json status,conclusion,createdAt,event)"
             latest="$(jq -c 'map(select(.event == "pull_request" or .event == "push")) | sort_by(.createdAt) | last // empty' <<< "$runs_json")"
 
             if [[ -z "$latest" ]]; then
