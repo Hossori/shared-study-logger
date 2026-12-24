@@ -1,8 +1,8 @@
 /**
- * 平面の時刻ドラム。時 0–23 と 5 分刻みの分を、スクロールスナップで選ぶ。
+ * 平面の時刻ドラム。時 0–23 と 5 分刻みの分を、スクロール位置で選ぶ。
  * 操作中は位置を触らず、指を離してスクロールが止まったあとにループ補正と確定をする。
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 import {
   DRUM_HOURS,
@@ -59,10 +59,10 @@ function DrumColumn({
   const programmaticRef = useRef(false);
   const placedRef = useRef(false);
   const windowCleanupRef = useRef<(() => void) | null>(null);
-  const settleRef = useRef<() => void>(() => {});
+  const settleRef = useRef<(generation?: number) => void>(() => {});
   const scheduleSettleRef = useRef<() => void>(() => {});
   const finishInteractionRef = useRef<() => void>(() => {});
-  const [snapping, setSnapping] = useState(true);
+  const gestureRef = useRef(0);
 
   const clearIdleTimer = () => {
     if (idleTimerRef.current != null) {
@@ -126,9 +126,10 @@ function DrumColumn({
     );
   }, [scrollIndex, values.length]);
 
-  const settle = () => {
+  const settle = (generation = gestureRef.current) => {
     const scroller = scrollerRef.current;
-    if (!scroller || isInteracting()) return;
+    if (!scroller || isInteracting() || generation !== gestureRef.current)
+      return;
     clearIdleTimer();
     let top = scroller.scrollTop;
     const shifted = drumLoopShiftScrollTop(
@@ -157,9 +158,10 @@ function DrumColumn({
   const scheduleSettle = () => {
     if (isInteracting()) return;
     clearIdleTimer();
+    const generation = gestureRef.current;
     idleTimerRef.current = window.setTimeout(() => {
       idleTimerRef.current = null;
-      settleRef.current();
+      settleRef.current(generation);
     }, SCROLL_IDLE_MS);
   };
 
@@ -169,7 +171,6 @@ function DrumColumn({
     interactingRef.current = false;
     pointerStartRef.current = null;
     detachWindowListeners();
-    setSnapping(true);
     scheduleSettleRef.current();
   };
 
@@ -181,12 +182,14 @@ function DrumColumn({
 
   const attachWindowListeners = () => {
     if (windowCleanupRef.current) return;
-    const onPointerUp = () => {
+    const onPointerUp = (event: PointerEvent) => {
       pointerHeldRef.current = false;
+      if (event.pointerType !== "mouse" && touchActiveRef.current) return;
       finishInteractionRef.current();
     };
-    const onPointerCancel = () => {
+    const onPointerCancel = (event: PointerEvent) => {
       pointerHeldRef.current = false;
+      if (event.pointerType !== "mouse") return;
       if (touchActiveRef.current) return;
       finishInteractionRef.current();
     };
@@ -214,12 +217,12 @@ function DrumColumn({
     interactingRef.current = true;
     userScrollingRef.current = true;
     if (!already) {
+      gestureRef.current += 1;
       pointerStartRef.current = { x: clientX, y: clientY };
       draggedRef.current = false;
       attachWindowListeners();
     }
     clearIdleTimer();
-    setSnapping(false);
   };
 
   const markDraggedIfMoved = (clientX: number, clientY: number) => {
@@ -243,10 +246,7 @@ function DrumColumn({
           ref={scrollerRef}
           role="listbox"
           aria-label={label}
-          className={cn(
-            "relative z-10 touch-pan-y scrollbar-none overflow-y-auto overscroll-y-contain [&::-webkit-scrollbar]:hidden",
-            snapping ? "snap-y snap-mandatory" : "snap-none",
-          )}
+          className="relative z-10 touch-pan-y snap-none scrollbar-none overflow-y-auto overscroll-y-contain [&::-webkit-scrollbar]:hidden"
           style={{ height: DRUM_VISIBLE_COUNT * DRUM_ITEM_HEIGHT_PX }}
           onScroll={() => {
             if (programmaticRef.current || isInteracting()) return;
@@ -255,7 +255,8 @@ function DrumColumn({
           }}
           onScrollEnd={() => {
             if (programmaticRef.current || isInteracting()) return;
-            settle();
+            // すぐ確定すると、慣性停止の scrollend が再ドラッグ開始より先に来たとき位置補正が走る。
+            scheduleSettle();
           }}
           onPointerDown={(event) => {
             pointerHeldRef.current = true;
@@ -264,12 +265,14 @@ function DrumColumn({
           onPointerMove={(event) => {
             markDraggedIfMoved(event.clientX, event.clientY);
           }}
-          onPointerUp={() => {
+          onPointerUp={(event) => {
             pointerHeldRef.current = false;
+            if (event.pointerType !== "mouse" && touchActiveRef.current) return;
             finishInteraction();
           }}
-          onPointerCancel={() => {
+          onPointerCancel={(event) => {
             pointerHeldRef.current = false;
+            if (event.pointerType !== "mouse") return;
             if (touchActiveRef.current) return;
             finishInteraction();
           }}
