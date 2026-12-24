@@ -52,7 +52,6 @@ function DrumColumn({
   const interactingRef = useRef(false);
   const pointerHeldRef = useRef(false);
   const touchActiveRef = useRef(false);
-  const activePointerTypeRef = useRef<string | null>(null);
   const userScrollingRef = useRef(false);
   const draggedRef = useRef(false);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -169,7 +168,6 @@ function DrumColumn({
     if (!interactingRef.current) return;
     interactingRef.current = false;
     pointerStartRef.current = null;
-    activePointerTypeRef.current = null;
     detachWindowListeners();
     setSnapping(true);
     scheduleSettleRef.current();
@@ -187,10 +185,8 @@ function DrumColumn({
       pointerHeldRef.current = false;
       finishInteractionRef.current();
     };
-    const onPointerCancel = (event: PointerEvent) => {
+    const onPointerCancel = () => {
       pointerHeldRef.current = false;
-      // タッチの pointercancel はスクロール開始で飛ぶ。touchend まで操作中のままにする。
-      if (event.pointerType !== "mouse") return;
       if (touchActiveRef.current) return;
       finishInteractionRef.current();
     };
@@ -263,7 +259,6 @@ function DrumColumn({
           }}
           onPointerDown={(event) => {
             pointerHeldRef.current = true;
-            activePointerTypeRef.current = event.pointerType;
             beginInteraction(event.clientX, event.clientY);
           }}
           onPointerMove={(event) => {
@@ -273,10 +268,8 @@ function DrumColumn({
             pointerHeldRef.current = false;
             finishInteraction();
           }}
-          onPointerCancel={(event) => {
+          onPointerCancel={() => {
             pointerHeldRef.current = false;
-            // タッチの pointercancel はスクロール開始で飛ぶ。touchend まで操作中のままにする。
-            if (event.pointerType !== "mouse") return;
             if (touchActiveRef.current) return;
             finishInteraction();
           }}
