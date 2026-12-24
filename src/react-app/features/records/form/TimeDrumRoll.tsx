@@ -1,6 +1,6 @@
 /**
- * 平面の時刻ドラム。時 0–23 と 5 分刻みの分を、スクロール位置で選ぶ。
- * 操作中は位置を触らず、指を離してスクロールが止まったあとにループ補正と確定をする。
+ * 平面の時刻ドラム。時 0–23 と 5 分刻みの分を、指の移動で選ぶ。
+ * 操作中は位置を触らず、離したあとにループ補正と行への確定をする。
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
@@ -19,7 +19,8 @@ import {
 } from "./timeDrumRollUtils";
 
 const DRUM_PAD_PX = ((DRUM_VISIBLE_COUNT - 1) / 2) * DRUM_ITEM_HEIGHT_PX;
-const SCROLL_IDLE_MS = 140;
+const INERTIA_STOP_PX_PER_MS = 0.02;
+const INERTIA_FRICTION = 0.95;
 
 interface TimeDrumRollProps {
   idPrefix: string;
@@ -39,6 +40,15 @@ interface DrumColumnProps {
   onSelect: (value: number) => void;
 }
 
+interface DragState {
+  pointerId: number | null;
+  startY: number;
+  startScroll: number;
+  lastY: number;
+  lastT: number;
+  velocity: number;
+}
+
 function DrumColumn({
   label,
   idPrefix,
@@ -50,29 +60,25 @@ function DrumColumn({
 }: DrumColumnProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const interactingRef = useRef(false);
-  const pointerHeldRef = useRef(false);
   const touchActiveRef = useRef(false);
   const userScrollingRef = useRef(false);
   const draggedRef = useRef(false);
-  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
-  const idleTimerRef = useRef<number | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const inertiaFrameRef = useRef<number | null>(null);
   const programmaticRef = useRef(false);
   const placedRef = useRef(false);
   const windowCleanupRef = useRef<(() => void) | null>(null);
-  const settleRef = useRef<(generation?: number) => void>(() => {});
-  const scheduleSettleRef = useRef<() => void>(() => {});
-  const finishInteractionRef = useRef<() => void>(() => {});
-  const gestureRef = useRef(0);
+  const settleRef = useRef<() => void>(() => {});
+  const moveDragRef = useRef<(clientY: number) => void>(() => {});
+  const endDragRef = useRef<() => void>(() => {});
+  const applyUserScrollRef = useRef<(next: number) => void>(() => {});
 
-  const clearIdleTimer = () => {
-    if (idleTimerRef.current != null) {
-      window.clearTimeout(idleTimerRef.current);
-      idleTimerRef.current = null;
+  const stopInertia = () => {
+    if (inertiaFrameRef.current != null) {
+      window.cancelAnimationFrame(inertiaFrameRef.current);
+      inertiaFrameRef.current = null;
     }
   };
-
-  const isInteracting = () =>
-    interactingRef.current || pointerHeldRef.current || touchActiveRef.current;
 
   const detachWindowListeners = () => {
     windowCleanupRef.current?.();
@@ -81,7 +87,7 @@ function DrumColumn({
 
   useEffect(() => {
     return () => {
-      clearIdleTimer();
+      stopInertia();
       detachWindowListeners();
     };
   }, []);
@@ -97,24 +103,52 @@ function DrumColumn({
     });
   };
 
+  const applyUserScroll = (next: number) => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    let top = next;
+    const shifted = drumLoopShiftScrollTop(
+      top,
+      DRUM_ITEM_HEIGHT_PX,
+      values.length,
+    );
+    if (shifted != null) {
+      const drag = dragRef.current;
+      if (drag) drag.startScroll += shifted - top;
+      top = shifted;
+    }
+    scroller.scrollTop = top;
+  };
+
   useLayoutEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
     if (!placedRef.current) {
       const target =
         drumLoopScrollIndex(scrollIndex, values.length) * DRUM_ITEM_HEIGHT_PX;
-      writeScrollTop(target);
-      if (Math.abs(scroller.scrollTop - target) < 1) {
-        placedRef.current = true;
-        return;
-      }
-      const frame = window.requestAnimationFrame(() => {
+      let frames = 0;
+      let frame = 0;
+      const place = () => {
+        const node = scrollerRef.current;
+        if (!node) return;
         writeScrollTop(target);
-        placedRef.current = true;
+        if (Math.abs(node.scrollTop - target) < 1) {
+          placedRef.current = true;
+          return;
+        }
+        frames += 1;
+        if (frames < 30) frame = window.requestAnimationFrame(place);
+      };
+      place();
+      const refocus = window.requestAnimationFrame(() => {
+        place();
       });
-      return () => window.cancelAnimationFrame(frame);
+      return () => {
+        window.cancelAnimationFrame(frame);
+        window.cancelAnimationFrame(refocus);
+      };
     }
-    if (userScrollingRef.current || isInteracting()) return;
+    if (userScrollingRef.current || interactingRef.current) return;
     const logical = drumLogicalIndexFromScroll(
       scroller.scrollTop,
       DRUM_ITEM_HEIGHT_PX,
@@ -126,11 +160,10 @@ function DrumColumn({
     );
   }, [scrollIndex, values.length]);
 
-  const settle = (generation = gestureRef.current) => {
+  const settle = () => {
     const scroller = scrollerRef.current;
-    if (!scroller || isInteracting() || generation !== gestureRef.current)
-      return;
-    clearIdleTimer();
+    if (!scroller || interactingRef.current || touchActiveRef.current) return;
+    stopInertia();
     let top = scroller.scrollTop;
     const shifted = drumLoopShiftScrollTop(
       top,
@@ -155,83 +188,163 @@ function DrumColumn({
     onSelect(next);
   };
 
-  const scheduleSettle = () => {
-    if (isInteracting()) return;
-    clearIdleTimer();
-    const generation = gestureRef.current;
-    idleTimerRef.current = window.setTimeout(() => {
-      idleTimerRef.current = null;
-      settleRef.current(generation);
-    }, SCROLL_IDLE_MS);
+  const startInertia = (velocity: number) => {
+    stopInertia();
+    let currentVelocity = velocity;
+    let lastT = performance.now();
+    const step = (now: number) => {
+      const scroller = scrollerRef.current;
+      if (!scroller || interactingRef.current || touchActiveRef.current) {
+        inertiaFrameRef.current = null;
+        return;
+      }
+      const dt = Math.min(32, now - lastT);
+      lastT = now;
+      currentVelocity *= INERTIA_FRICTION ** (dt / 16);
+      applyUserScroll(scroller.scrollTop + currentVelocity * dt);
+      if (Math.abs(currentVelocity) < INERTIA_STOP_PX_PER_MS) {
+        inertiaFrameRef.current = null;
+        settleRef.current();
+        return;
+      }
+      inertiaFrameRef.current = window.requestAnimationFrame(step);
+    };
+    inertiaFrameRef.current = window.requestAnimationFrame(step);
   };
 
-  const finishInteraction = () => {
-    if (pointerHeldRef.current || touchActiveRef.current) return;
+  const moveDrag = (clientY: number) => {
+    const drag = dragRef.current;
+    if (!drag || !interactingRef.current) return;
+    const now = performance.now();
+    const dy = clientY - drag.startY;
+    if (Math.abs(dy) > 8) draggedRef.current = true;
+    applyUserScroll(drag.startScroll - dy);
+    const dt = now - drag.lastT;
+    if (dt > 0) {
+      drag.velocity = -(clientY - drag.lastY) / dt;
+    }
+    drag.lastY = clientY;
+    drag.lastT = now;
+  };
+
+  const endDrag = () => {
     if (!interactingRef.current) return;
+    const dragged = draggedRef.current;
+    const velocity = dragRef.current?.velocity ?? 0;
     interactingRef.current = false;
-    pointerStartRef.current = null;
+    touchActiveRef.current = false;
+    dragRef.current = null;
     detachWindowListeners();
-    scheduleSettleRef.current();
+    if (dragged && Math.abs(velocity) >= INERTIA_STOP_PX_PER_MS) {
+      userScrollingRef.current = true;
+      startInertia(velocity);
+      return;
+    }
+    if (dragged) {
+      settleRef.current();
+      return;
+    }
+    // タップ選択の click より後に揃え、クリック位置を上書きしない。
+    window.setTimeout(() => {
+      settleRef.current();
+    }, 0);
   };
 
   useLayoutEffect(() => {
     settleRef.current = settle;
-    scheduleSettleRef.current = scheduleSettle;
-    finishInteractionRef.current = finishInteraction;
+    moveDragRef.current = moveDrag;
+    endDragRef.current = endDrag;
+    applyUserScrollRef.current = applyUserScroll;
   });
 
   const attachWindowListeners = () => {
     if (windowCleanupRef.current) return;
-    const onPointerUp = (event: PointerEvent) => {
-      pointerHeldRef.current = false;
-      if (event.pointerType !== "mouse" && touchActiveRef.current) return;
-      finishInteractionRef.current();
+    const onPointerMove = (event: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      moveDragRef.current(event.clientY);
     };
-    const onPointerCancel = (event: PointerEvent) => {
-      pointerHeldRef.current = false;
-      if (event.pointerType !== "mouse") return;
-      if (touchActiveRef.current) return;
-      finishInteractionRef.current();
+    const onPointerUp = (event: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      if (event.pointerType !== "mouse" && touchActiveRef.current) return;
+      endDragRef.current();
+    };
+    const onTouchMove = (event: TouchEvent) => {
+      if (!interactingRef.current) return;
+      const touch = event.touches[0];
+      if (!touch) return;
+      if (event.cancelable) event.preventDefault();
+      moveDragRef.current(touch.clientY);
     };
     const onTouchEnd = (event: TouchEvent) => {
       touchActiveRef.current = event.touches.length > 0;
-      if (event.touches.length === 0) {
-        pointerHeldRef.current = false;
-        finishInteractionRef.current();
-      }
+      if (event.touches.length === 0) endDragRef.current();
     };
+    window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", onPointerCancel);
+    window.addEventListener("touchmove", onTouchMove, { passive: false });
     window.addEventListener("touchend", onTouchEnd);
     window.addEventListener("touchcancel", onTouchEnd);
     windowCleanupRef.current = () => {
+      window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointercancel", onPointerCancel);
+      window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("touchend", onTouchEnd);
       window.removeEventListener("touchcancel", onTouchEnd);
     };
   };
 
-  const beginInteraction = (clientX: number, clientY: number) => {
-    const already = interactingRef.current;
+  const beginDrag = (
+    clientY: number,
+    pointerId: number | null,
+    fromTouch: boolean,
+  ) => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    stopInertia();
     interactingRef.current = true;
     userScrollingRef.current = true;
-    if (!already) {
-      gestureRef.current += 1;
-      pointerStartRef.current = { x: clientX, y: clientY };
-      draggedRef.current = false;
-      attachWindowListeners();
-    }
-    clearIdleTimer();
+    if (fromTouch) touchActiveRef.current = true;
+    draggedRef.current = false;
+    dragRef.current = {
+      pointerId,
+      startY: clientY,
+      startScroll: scroller.scrollTop,
+      lastY: clientY,
+      lastT: performance.now(),
+      velocity: 0,
+    };
+    attachWindowListeners();
   };
 
-  const markDraggedIfMoved = (clientX: number, clientY: number) => {
-    const start = pointerStartRef.current;
-    if (!start) return;
-    if (Math.hypot(clientX - start.x, clientY - start.y) > 8) {
-      draggedRef.current = true;
-    }
-  };
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    const onTouchMove = (event: TouchEvent) => {
+      if (!interactingRef.current) return;
+      if (event.cancelable) event.preventDefault();
+    };
+    let wheelTimer: number | null = null;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      stopInertia();
+      userScrollingRef.current = true;
+      applyUserScrollRef.current(scroller.scrollTop + event.deltaY);
+      if (wheelTimer != null) window.clearTimeout(wheelTimer);
+      wheelTimer = window.setTimeout(() => {
+        wheelTimer = null;
+        settleRef.current();
+      }, 140);
+    };
+    scroller.addEventListener("touchmove", onTouchMove, { passive: false });
+    scroller.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      if (wheelTimer != null) window.clearTimeout(wheelTimer);
+      scroller.removeEventListener("touchmove", onTouchMove);
+      scroller.removeEventListener("wheel", onWheel);
+    };
+  }, [values.length]);
 
   return (
     <div className="flex w-14 flex-col gap-1">
@@ -246,60 +359,40 @@ function DrumColumn({
           ref={scrollerRef}
           role="listbox"
           aria-label={label}
-          className="relative z-10 touch-pan-y snap-none scrollbar-none overflow-y-auto overscroll-y-contain [&::-webkit-scrollbar]:hidden"
+          className="relative z-10 touch-none scrollbar-none overflow-y-auto overscroll-y-contain select-none [&::-webkit-scrollbar]:hidden"
           style={{ height: DRUM_VISIBLE_COUNT * DRUM_ITEM_HEIGHT_PX }}
-          onScroll={() => {
-            if (programmaticRef.current || isInteracting()) return;
-            userScrollingRef.current = true;
-            scheduleSettle();
-          }}
-          onScrollEnd={() => {
-            if (programmaticRef.current || isInteracting()) return;
-            // すぐ確定すると、慣性停止の scrollend が再ドラッグ開始より先に来たとき位置補正が走る。
-            scheduleSettle();
-          }}
           onPointerDown={(event) => {
-            pointerHeldRef.current = true;
-            beginInteraction(event.clientX, event.clientY);
+            if (event.button !== 0 || !event.isPrimary) return;
+            beginDrag(
+              event.clientY,
+              event.pointerId,
+              event.pointerType !== "mouse",
+            );
           }}
           onPointerMove={(event) => {
-            markDraggedIfMoved(event.clientX, event.clientY);
+            const drag = dragRef.current;
+            if (!drag || drag.pointerId !== event.pointerId) return;
+            moveDrag(event.clientY);
           }}
           onPointerUp={(event) => {
-            pointerHeldRef.current = false;
+            const drag = dragRef.current;
+            if (!drag || drag.pointerId !== event.pointerId) return;
             if (event.pointerType !== "mouse" && touchActiveRef.current) return;
-            finishInteraction();
+            endDrag();
           }}
           onPointerCancel={(event) => {
-            pointerHeldRef.current = false;
+            // タッチの pointercancel はブラウザがスクロールを奪うときに飛ぶ。touchend まで操作を続ける。
             if (event.pointerType !== "mouse") return;
-            if (touchActiveRef.current) return;
-            finishInteraction();
+            endDrag();
           }}
           onTouchStart={(event) => {
-            touchActiveRef.current = event.touches.length > 0;
             const touch = event.changedTouches[0] ?? event.touches[0];
             if (!touch) return;
-            beginInteraction(touch.clientX, touch.clientY);
-          }}
-          onTouchMove={(event) => {
-            const touch = event.touches[0];
-            if (!touch) return;
-            markDraggedIfMoved(touch.clientX, touch.clientY);
-          }}
-          onTouchEnd={(event) => {
-            touchActiveRef.current = event.touches.length > 0;
-            if (event.touches.length === 0) {
-              pointerHeldRef.current = false;
-              finishInteraction();
+            if (interactingRef.current) {
+              touchActiveRef.current = true;
+              return;
             }
-          }}
-          onTouchCancel={(event) => {
-            touchActiveRef.current = event.touches.length > 0;
-            if (event.touches.length === 0) {
-              pointerHeldRef.current = false;
-              finishInteraction();
-            }
+            beginDrag(touch.clientY, null, true);
           }}
           onKeyDown={(event) => {
             if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
@@ -323,10 +416,12 @@ function DrumColumn({
                   type="button"
                   id={isMiddleCopy ? `${idPrefix}-${item}` : undefined}
                   role="option"
+                  tabIndex={isMiddleCopy ? 0 : -1}
+                  aria-hidden={!isMiddleCopy}
                   aria-selected={selected}
                   aria-label={formatLabel(item)}
                   className={cn(
-                    "flex w-full snap-center items-center justify-center text-sm tabular-nums",
+                    "flex w-full items-center justify-center text-sm tabular-nums",
                     item === value
                       ? "text-foreground font-medium"
                       : "text-muted-foreground",
@@ -338,6 +433,7 @@ function DrumColumn({
                       event.stopPropagation();
                       return;
                     }
+                    stopInertia();
                     const loopIndex = Math.round(
                       (event.currentTarget.offsetTop - DRUM_PAD_PX) /
                         DRUM_ITEM_HEIGHT_PX,
