@@ -20,9 +20,9 @@ import {
 
 const DRUM_PAD_PX = ((DRUM_VISIBLE_COUNT - 1) / 2) * DRUM_ITEM_HEIGHT_PX;
 const INERTIA_STOP_PX_PER_MS = 0.05;
-const INERTIA_FRICTION = 0.952;
+const INERTIA_FRICTION = 0.95;
 const INERTIA_MAX_PX_PER_MS = 2.6;
-const VELOCITY_WINDOW_MS = 90;
+const VELOCITY_WINDOW_MS = 85;
 const VELOCITY_PAUSE_MS = 80;
 
 interface TimeDrumRollProps {
