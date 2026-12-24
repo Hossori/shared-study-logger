@@ -1,8 +1,8 @@
 /**
  * 平面の時刻ドラム。時 0–23 と 5 分刻みの分を、スクロールスナップで選ぶ。
- * スクロール中は位置を触らず、止まったあとにループ補正と確定をする。
+ * 操作中は位置を触らず、指を離してスクロールが止まったあとにループ補正と確定をする。
  */
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import {
   DRUM_HOURS,
@@ -49,13 +49,20 @@ function DrumColumn({
   onSelect,
 }: DrumColumnProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
-  const pointerDownRef = useRef(false);
+  const interactingRef = useRef(false);
+  const pointerHeldRef = useRef(false);
+  const touchActiveRef = useRef(false);
   const userScrollingRef = useRef(false);
   const draggedRef = useRef(false);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const idleTimerRef = useRef<number | null>(null);
   const programmaticRef = useRef(false);
   const placedRef = useRef(false);
+  const windowCleanupRef = useRef<(() => void) | null>(null);
+  const settleRef = useRef<() => void>(() => {});
+  const scheduleSettleRef = useRef<() => void>(() => {});
+  const finishInteractionRef = useRef<() => void>(() => {});
+  const [snapping, setSnapping] = useState(true);
 
   const clearIdleTimer = () => {
     if (idleTimerRef.current != null) {
@@ -64,8 +71,19 @@ function DrumColumn({
     }
   };
 
+  const isInteracting = () =>
+    interactingRef.current || pointerHeldRef.current || touchActiveRef.current;
+
+  const detachWindowListeners = () => {
+    windowCleanupRef.current?.();
+    windowCleanupRef.current = null;
+  };
+
   useEffect(() => {
-    return () => clearIdleTimer();
+    return () => {
+      clearIdleTimer();
+      detachWindowListeners();
+    };
   }, []);
 
   const writeScrollTop = (next: number) => {
@@ -96,7 +114,7 @@ function DrumColumn({
       });
       return () => window.cancelAnimationFrame(frame);
     }
-    if (userScrollingRef.current || pointerDownRef.current) return;
+    if (userScrollingRef.current || isInteracting()) return;
     const logical = drumLogicalIndexFromScroll(
       scroller.scrollTop,
       DRUM_ITEM_HEIGHT_PX,
@@ -110,7 +128,7 @@ function DrumColumn({
 
   const settle = () => {
     const scroller = scrollerRef.current;
-    if (!scroller || pointerDownRef.current) return;
+    if (!scroller || isInteracting()) return;
     clearIdleTimer();
     let top = scroller.scrollTop;
     const shifted = drumLoopShiftScrollTop(
@@ -137,11 +155,79 @@ function DrumColumn({
   };
 
   const scheduleSettle = () => {
+    if (isInteracting()) return;
     clearIdleTimer();
     idleTimerRef.current = window.setTimeout(() => {
       idleTimerRef.current = null;
-      settle();
+      settleRef.current();
     }, SCROLL_IDLE_MS);
+  };
+
+  const finishInteraction = () => {
+    if (pointerHeldRef.current || touchActiveRef.current) return;
+    if (!interactingRef.current) return;
+    interactingRef.current = false;
+    pointerStartRef.current = null;
+    detachWindowListeners();
+    setSnapping(true);
+    scheduleSettleRef.current();
+  };
+
+  useLayoutEffect(() => {
+    settleRef.current = settle;
+    scheduleSettleRef.current = scheduleSettle;
+    finishInteractionRef.current = finishInteraction;
+  });
+
+  const attachWindowListeners = () => {
+    if (windowCleanupRef.current) return;
+    const onPointerUp = () => {
+      pointerHeldRef.current = false;
+      finishInteractionRef.current();
+    };
+    const onPointerCancel = () => {
+      pointerHeldRef.current = false;
+      if (touchActiveRef.current) return;
+      finishInteractionRef.current();
+    };
+    const onTouchEnd = (event: TouchEvent) => {
+      touchActiveRef.current = event.touches.length > 0;
+      if (event.touches.length === 0) {
+        pointerHeldRef.current = false;
+        finishInteractionRef.current();
+      }
+    };
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
+    window.addEventListener("touchend", onTouchEnd);
+    window.addEventListener("touchcancel", onTouchEnd);
+    windowCleanupRef.current = () => {
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerCancel);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchEnd);
+    };
+  };
+
+  const beginInteraction = (clientX: number, clientY: number) => {
+    const already = interactingRef.current;
+    interactingRef.current = true;
+    userScrollingRef.current = true;
+    if (!already) {
+      pointerStartRef.current = { x: clientX, y: clientY };
+      draggedRef.current = false;
+      attachWindowListeners();
+    }
+    clearIdleTimer();
+    setSnapping(false);
+  };
+
+  const markDraggedIfMoved = (clientX: number, clientY: number) => {
+    const start = pointerStartRef.current;
+    if (!start) return;
+    if (Math.hypot(clientX - start.x, clientY - start.y) > 8) {
+      draggedRef.current = true;
+    }
   };
 
   return (
@@ -157,40 +243,60 @@ function DrumColumn({
           ref={scrollerRef}
           role="listbox"
           aria-label={label}
-          className="relative z-10 touch-pan-y snap-y snap-mandatory scrollbar-none overflow-y-auto overscroll-y-contain [&::-webkit-scrollbar]:hidden"
+          className={cn(
+            "relative z-10 touch-pan-y scrollbar-none overflow-y-auto overscroll-y-contain [&::-webkit-scrollbar]:hidden",
+            snapping ? "snap-y snap-mandatory" : "snap-none",
+          )}
           style={{ height: DRUM_VISIBLE_COUNT * DRUM_ITEM_HEIGHT_PX }}
           onScroll={() => {
-            if (programmaticRef.current || pointerDownRef.current) return;
+            if (programmaticRef.current || isInteracting()) return;
             userScrollingRef.current = true;
             scheduleSettle();
           }}
           onScrollEnd={() => {
-            if (programmaticRef.current || pointerDownRef.current) return;
+            if (programmaticRef.current || isInteracting()) return;
             settle();
           }}
           onPointerDown={(event) => {
-            pointerDownRef.current = true;
-            userScrollingRef.current = true;
-            pointerStartRef.current = { x: event.clientX, y: event.clientY };
-            draggedRef.current = false;
-            clearIdleTimer();
+            pointerHeldRef.current = true;
+            beginInteraction(event.clientX, event.clientY);
           }}
           onPointerMove={(event) => {
-            const start = pointerStartRef.current;
-            if (!start) return;
-            if (
-              Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8
-            ) {
-              draggedRef.current = true;
-            }
+            markDraggedIfMoved(event.clientX, event.clientY);
           }}
           onPointerUp={() => {
-            pointerDownRef.current = false;
-            scheduleSettle();
+            pointerHeldRef.current = false;
+            finishInteraction();
           }}
           onPointerCancel={() => {
-            pointerDownRef.current = false;
-            scheduleSettle();
+            pointerHeldRef.current = false;
+            if (touchActiveRef.current) return;
+            finishInteraction();
+          }}
+          onTouchStart={(event) => {
+            touchActiveRef.current = event.touches.length > 0;
+            const touch = event.changedTouches[0] ?? event.touches[0];
+            if (!touch) return;
+            beginInteraction(touch.clientX, touch.clientY);
+          }}
+          onTouchMove={(event) => {
+            const touch = event.touches[0];
+            if (!touch) return;
+            markDraggedIfMoved(touch.clientX, touch.clientY);
+          }}
+          onTouchEnd={(event) => {
+            touchActiveRef.current = event.touches.length > 0;
+            if (event.touches.length === 0) {
+              pointerHeldRef.current = false;
+              finishInteraction();
+            }
+          }}
+          onTouchCancel={(event) => {
+            touchActiveRef.current = event.touches.length > 0;
+            if (event.touches.length === 0) {
+              pointerHeldRef.current = false;
+              finishInteraction();
+            }
           }}
           onKeyDown={(event) => {
             if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
