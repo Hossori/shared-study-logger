@@ -19,8 +19,11 @@ import {
 } from "./timeDrumRollUtils";
 
 const DRUM_PAD_PX = ((DRUM_VISIBLE_COUNT - 1) / 2) * DRUM_ITEM_HEIGHT_PX;
-const INERTIA_STOP_PX_PER_MS = 0.02;
-const INERTIA_FRICTION = 0.95;
+const INERTIA_STOP_PX_PER_MS = 0.04;
+const INERTIA_FRICTION = 0.968;
+const INERTIA_MAX_PX_PER_MS = 3.2;
+const VELOCITY_WINDOW_MS = 90;
+const VELOCITY_PAUSE_MS = 80;
 
 interface TimeDrumRollProps {
   idPrefix: string;
@@ -46,7 +49,7 @@ interface DragState {
   startScroll: number;
   lastY: number;
   lastT: number;
-  velocity: number;
+  samples: { t: number; y: number }[];
 }
 
 function DrumColumn({
@@ -212,6 +215,21 @@ function DrumColumn({
     inertiaFrameRef.current = window.requestAnimationFrame(step);
   };
 
+  const releaseVelocity = (drag: DragState, now: number) => {
+    const recent = drag.samples.filter(
+      (sample) => now - sample.t <= VELOCITY_WINDOW_MS,
+    );
+    const first = recent[0];
+    const last = recent[recent.length - 1];
+    if (!first || !last || last.t - first.t < 8) return 0;
+    if (now - last.t > VELOCITY_PAUSE_MS) return 0;
+    const velocity = -(last.y - first.y) / (last.t - first.t);
+    return Math.max(
+      -INERTIA_MAX_PX_PER_MS,
+      Math.min(INERTIA_MAX_PX_PER_MS, velocity),
+    );
+  };
+
   const moveDrag = (clientY: number) => {
     const drag = dragRef.current;
     if (!drag || !interactingRef.current) return;
@@ -219,18 +237,20 @@ function DrumColumn({
     const dy = clientY - drag.startY;
     if (Math.abs(dy) > 8) draggedRef.current = true;
     applyUserScroll(drag.startScroll - dy);
-    const dt = now - drag.lastT;
-    if (dt > 0) {
-      drag.velocity = -(clientY - drag.lastY) / dt;
-    }
+    if (clientY === drag.lastY && now - drag.lastT < 4) return;
     drag.lastY = clientY;
     drag.lastT = now;
+    drag.samples.push({ t: now, y: clientY });
+    drag.samples = drag.samples.filter(
+      (sample) => now - sample.t <= VELOCITY_WINDOW_MS,
+    );
   };
 
   const endDrag = () => {
     if (!interactingRef.current) return;
     const dragged = draggedRef.current;
-    const velocity = dragRef.current?.velocity ?? 0;
+    const drag = dragRef.current;
+    const velocity = drag ? releaseVelocity(drag, performance.now()) : 0;
     interactingRef.current = false;
     touchActiveRef.current = false;
     dragRef.current = null;
@@ -313,7 +333,7 @@ function DrumColumn({
       startScroll: scroller.scrollTop,
       lastY: clientY,
       lastT: performance.now(),
-      velocity: 0,
+      samples: [{ t: performance.now(), y: clientY }],
     };
     attachWindowListeners();
   };
