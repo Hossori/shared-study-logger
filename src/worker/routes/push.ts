@@ -10,6 +10,7 @@ import {
   upsertPushSubscription,
 } from "../lib/db";
 import { jsonParsed } from "../lib/httpSchema";
+import { isAllowedPushEndpoint } from "../lib/pushEndpoint";
 import { requireAuth, type AuthVariables } from "../middleware/requireAuth";
 
 /**
@@ -40,7 +41,11 @@ pushRoutes.post("/subscribe", requireAuth, async (c) => {
     );
   }
 
-  await upsertPushSubscription(c.env.DB, {
+  if (!isAllowedPushEndpoint(parsed.data.endpoint)) {
+    return c.json({ error: "invalid_request" }, 400);
+  }
+
+  const result = await upsertPushSubscription(c.env.DB, {
     id: crypto.randomUUID(),
     userId: user.id,
     endpoint: parsed.data.endpoint,
@@ -48,6 +53,9 @@ pushRoutes.post("/subscribe", requireAuth, async (c) => {
     authKey: parsed.data.keys.auth,
     userAgent: c.req.header("user-agent") ?? null,
   });
+  if (result === "conflict") {
+    return c.json({ error: "endpoint_taken" }, 409);
+  }
 
   return jsonParsed(c, OkResponseSchema, { ok: true });
 });

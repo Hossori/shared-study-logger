@@ -87,6 +87,64 @@ describe("records routes", () => {
 		expect(deleteRes.status).toBe(200);
 	});
 
+	it("returns 403 when another member edits or deletes a record", async () => {
+		const admin = await loginAs(
+			workerFetch,
+			SEED.admin.email,
+			SEED.admin.password,
+		);
+		const createRes = await workerFetch(
+			new Request(
+				`http://example.com/api/groups/${SEED.groupMember}/records`,
+				{
+					method: "POST",
+					headers: {
+						cookie: admin.cookie,
+						"content-type": "application/json",
+					},
+					body: JSON.stringify({
+						studyDatetime: "2026-08-10T10:00:00.000Z",
+						title: "Admin record",
+						memo: "memo",
+					}),
+				},
+			),
+		);
+		expect(createRes.status).toBe(201);
+		const created = (await createRes.json()) as { record: { id: string } };
+
+		const other = await loginAs(
+			workerFetch,
+			SEED.testUser.email,
+			SEED.testUser.password,
+		);
+		const patchRes = await workerFetch(
+			new Request(
+				`http://example.com/api/groups/${SEED.groupMember}/records/${created.record.id}`,
+				{
+					method: "PATCH",
+					headers: {
+						cookie: other.cookie,
+						"content-type": "application/json",
+					},
+					body: JSON.stringify({ title: "hijack" }),
+				},
+			),
+		);
+		expect(patchRes.status).toBe(403);
+
+		const deleteRes = await workerFetch(
+			new Request(
+				`http://example.com/api/groups/${SEED.groupMember}/records/${created.record.id}`,
+				{
+					method: "DELETE",
+					headers: { cookie: other.cookie },
+				},
+			),
+		);
+		expect(deleteRes.status).toBe(403);
+	});
+
 	it("returns 403 for non-member group", async () => {
 		const { cookie } = await loginAs(
 			workerFetch,
