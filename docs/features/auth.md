@@ -5,7 +5,7 @@
 ## 不変条件
 
 - 公開の自己登録 API は無い。作成時 role は `USER`。ロール変更は D1 の `UPDATE`
-- パスワードハッシュは `src/worker/lib/auth.ts` と `scripts/seed-users.mjs` で同一
+- パスワードハッシュは `src/worker/lib/auth.ts` と `scripts/seed-users.mjs` で同一（PBKDF2-SHA256、現行 600,000 回。既存行は `users.password_iterations` で検証し、ログイン成功時に再ハッシュする）
 - Cookie の `Secure` は `new URL(c.req.url).protocol === "https:"` で判定する（ローカル HTTP でもログインできる）
 - アバターはプリセットのみ（`shared/avatars.ts`）。`null` は Lucide アイコン
 

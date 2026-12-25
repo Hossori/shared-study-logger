@@ -1,5 +1,6 @@
 # Cloudflare Workers Static Assets により public/ から dist/client へ引き継がれる。
 # Vite の HTML 出力は index.html のみ。/ は SPA フォールバックの初回アクセス用。
+# CSP の script hash は index.html の theme 初期化スクリプトと src/worker/lib/securityHeaders.ts に揃える。
 /sw.js
   Cache-Control: no-cache
 
@@ -8,3 +9,10 @@
 
 /
   Cache-Control: no-cache
+
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-AZN8mRKvnRb5qScaR1vX8lbJgH0XlHk6UX1FLhtwXow='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
