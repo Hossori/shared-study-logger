@@ -1,13 +1,13 @@
 {
   "mcpServers": {
     "Playwright": {
-      "command": "npx @playwright/mcp@latest",
-      "env": {},
-      "args": []
+      "command": "npx",
+      "args": ["@playwright/mcp@0.0.88"],
+      "env": {}
     },
     "shadcn": {
       "command": "npx",
-      "args": ["shadcn@latest", "mcp"]
+      "args": ["shadcn@4.24.1", "mcp"]
     },
     "cloudflare-docs": {
       "url": "https://docs.mcp.cloudflare.com/mcp"

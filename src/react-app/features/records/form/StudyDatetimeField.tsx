@@ -388,7 +388,7 @@ export default function StudyDatetimeField({
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={handleDialogOpenChange}>
-        <DialogContent className="max-w-sm" overlay={{ forceRender: true }}>
+        <DialogContent overlay={{ forceRender: true }}>
           <DialogHeader>
             <DialogTitle>学習日時を設定</DialogTitle>
           </DialogHeader>
