@@ -86,6 +86,8 @@ Push 実送信・購読 UI・PWA / Service Worker / iOS 実機は [manual-checkl
 
 CI の Quality job は上記に加え `pnpm audit --prod --audit-level high` を実行する。本番依存に high 以上の既知脆弱性がある場合は失敗する。
 
+Dependabot の version updates は `.github/dependabot.yml` を既定ブランチ（`main`）から読む。`target-branch: develop` の週次更新は、このファイルが `main` に載ってから始まる。security updates は常に既定ブランチ向けで、`target-branch` は効かない。`branch-restriction.yml` は `main` 向け PR を `develop` 以外拒否するため、security updates を有効にする前に向き先を決める。Dependabot alerts は PR を作らないので、security updates とは別に有効化できる。
+
 - 画面契約（UI・アクセシブルネーム・ルーティング・記録 CRUD）に触れる変更では `pnpm test:e2e` を含める
 - API / Worker 契約の変更では `pnpm test:worker` を含める
 - ドキュメントのみなどコードに影響しない変更は省略可。判断に迷う場合は実行する

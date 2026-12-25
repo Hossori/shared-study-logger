@@ -1,3 +1,8 @@
+# GitHub は既定ブランチ（このリポジトリでは main）のこのファイルを読む。
+# target-branch: develop の version updates は、このファイルが main に載ってから始まる。
+# security updates は常に既定ブランチ向けで、target-branch は効かない。
+# branch-restriction.yml は main 向け PR を develop 以外拒否するため、
+# security updates を有効にする前に向き先を決める。詳細は docs/testing.md。
 version: 2
 updates:
   - package-ecosystem: npm
