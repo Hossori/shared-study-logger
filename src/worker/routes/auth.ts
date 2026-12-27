@@ -13,6 +13,7 @@ import {
   getUserByEmail,
   getUserById,
   toUser,
+  bumpUserSessionVersion,
   updateUserPassword,
   updateUserProfile,
   updateUserTimeInputMode,
@@ -85,19 +86,13 @@ authRoutes.post("/login", async (c) => {
     );
   }
 
-  const { token } = await createSession(c.env.SESSIONS, userRow.id);
+  const { token } = await createSession(
+    c.env.SESSIONS,
+    userRow.id,
+    userRow.session_version ?? 0,
+  );
 
-  // `pnpm dev`（Vite dev server）はHTTPで配信されるため、`Secure`属性付きCookieだと
-  // ブラウザに保存されずログインE2E確認ができない。本番(Cloudflare)は常にHTTPSで配信される
-  // ため、リクエストURLのプロトコルに応じて`secure`を切り替えても本番動作に影響はない。
-  const isHttps = new URL(c.req.url).protocol === "https:";
-  setCookie(c, SESSION_COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: isHttps,
-    sameSite: "Lax",
-    path: "/",
-    maxAge: SESSION_TTL_SECONDS,
-  });
+  setSessionCookie(c, token);
 
   return jsonParsed(c, UserResponseSchema, { user: toUser(userRow) });
 });
@@ -199,6 +194,40 @@ authRoutes.post("/password", requireAuth, async (c) => {
     salt,
     PBKDF2_ITERATIONS,
   );
+  const sessionVersion = await bumpUserSessionVersion(c.env.DB, authUser.id);
+  if (sessionVersion === null) {
+    return c.json({ error: "unauthorized" }, 401);
+  }
+
+  const currentToken = getCookie(c, SESSION_COOKIE_NAME);
+  if (currentToken) {
+    await destroySession(c.env.SESSIONS, currentToken);
+  }
+
+  // 他端末のセッションは session_version 不一致で失効する。操作中の端末だけ新しい Cookie を発行する。
+  const { token } = await createSession(
+    c.env.SESSIONS,
+    authUser.id,
+    sessionVersion,
+  );
+  setSessionCookie(c, token);
 
   return jsonParsed(c, OkResponseSchema, { ok: true });
 });
+
+function setSessionCookie(
+  c: Parameters<typeof setCookie>[0],
+  token: string,
+): void {
+  // `pnpm dev`（Vite dev server）はHTTPで配信されるため、`Secure`属性付きCookieだと
+  // ブラウザに保存されずログインE2E確認ができない。本番(Cloudflare)は常にHTTPSで配信される
+  // ため、リクエストURLのプロトコルに応じて`secure`を切り替えても本番動作に影響はない。
+  const isHttps = new URL(c.req.url).protocol === "https:";
+  setCookie(c, SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    secure: isHttps,
+    sameSite: "Lax",
+    path: "/",
+    maxAge: SESSION_TTL_SECONDS,
+  });
+}
