@@ -1,6 +1,6 @@
 # 認証・セッション
 
-固定アカウント。管理者が `/admin/groups` または seed / SQL で登録する。Cookie `session`（HttpOnly, SameSite=Lax）。KV `SESSIONS` に TTL 30 日。
+固定アカウント。管理者が `/admin/groups` または seed / SQL で登録する。Cookie `session`（HttpOnly, SameSite=Lax）。KV `SESSIONS` に TTL 30 日。セッションは `users.session_version` と照合する。
 
 ## 不変条件
 
@@ -8,6 +8,7 @@
 - パスワードハッシュは `src/worker/lib/auth.ts` と `scripts/seed-users.mjs` で同一
 - Cookie の `Secure` は `new URL(c.req.url).protocol === "https:"` で判定する（ローカル HTTP でもログインできる）
 - アバターはプリセットのみ（`shared/avatars.ts`）。`null` は Lucide アイコン
+- パスワード変更は `users.session_version` を進め、既存セッションを失効する。操作中の端末には新しい Cookie を発行する
 
 ## 流れ
 
@@ -21,7 +22,7 @@
 
 `GET /api/auth/me` が 5xx などで失敗したときは未ログイン扱いにせず、ガードのエラー画面から再試行する（[routing.md](routing.md)）。
 
-プロフィール: `PATCH /api/auth/me`。時刻入力 UI（`default` / `analogClock`）: `PATCH /api/auth/preferences`（既定 `default`）。パスワード: `POST /api/auth/password`（現在のパスワード検証のうえ再ハッシュ）。
+プロフィール: `PATCH /api/auth/me`。時刻入力 UI（`default` / `analogClock`）: `PATCH /api/auth/preferences`（既定 `default`）。パスワード: `POST /api/auth/password`（現在のパスワード検証のうえ再ハッシュし、`session_version` を進めて他セッションを失効する）。
 
 ヘッダのプロフィールメニューに「設定」（`/settings`）。学習日時ダイアログの時刻 UI は `timeInputMode` に従う。
 

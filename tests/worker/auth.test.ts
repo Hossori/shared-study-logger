@@ -223,6 +223,59 @@ describe("auth routes", () => {
 		expect(res.status).toBe(400);
 	});
 
+	it("password change invalidates other sessions and keeps the current device", async () => {
+		const first = await loginAs(
+			workerFetch,
+			SEED.testUser.email,
+			SEED.testUser.password,
+		);
+		const second = await loginAs(
+			workerFetch,
+			SEED.testUser.email,
+			SEED.testUser.password,
+		);
+
+		const changeRes = await workerFetch(
+			new Request("http://example.com/api/auth/password", {
+				method: "POST",
+				headers: {
+					cookie: first.cookie,
+					"content-type": "application/json",
+				},
+				body: JSON.stringify({
+					currentPassword: SEED.testUser.password,
+					newPassword: "NewPass123!",
+				}),
+			}),
+		);
+		expect(changeRes.status).toBe(200);
+		const rotatedCookie = changeRes.headers.get("set-cookie");
+		expect(rotatedCookie).toMatch(/session=/);
+
+		const oldFirstMe = await workerFetch(
+			new Request("http://example.com/api/auth/me", {
+				headers: { cookie: first.cookie },
+			}),
+		);
+		expect(oldFirstMe.status).toBe(401);
+
+		const otherDeviceMe = await workerFetch(
+			new Request("http://example.com/api/auth/me", {
+				headers: { cookie: second.cookie },
+			}),
+		);
+		expect(otherDeviceMe.status).toBe(401);
+
+		const currentMe = await workerFetch(
+			new Request("http://example.com/api/auth/me", {
+				headers: {
+					cookie: rotatedCookie?.split(";")[0] ?? "",
+				},
+			}),
+		);
+		expect(currentMe.status).toBe(200);
+	});
+
 	it("logout clears session", async () => {
 		const { cookie } = await loginAs(
 			workerFetch,

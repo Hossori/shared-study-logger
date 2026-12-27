@@ -26,6 +26,7 @@ erDiagram
     string avatar_key "NULL可=デフォルト"
     string role "ADMIN or USER, default USER"
     string time_input_mode "default or analog_clock, default default"
+    int session_version "default 0"
     string created_at
   }
   groups {
@@ -95,7 +96,7 @@ erDiagram
 - `app_notifications` は管理者が作成するアプリ内通知。`enabled = 1` のものだけ
   `GET /api/notifications` で全ユーザーに返す。CRUD は ADMIN のみ。
   本文に `[表示名](https://example.com)` を埋め込むとユーザー画面でリンクになる（`[]` が空なら URL をそのまま表示。http/https のみ）。
-- セッションは D1 ではなく **Cloudflare Workers KV**（`SESSIONS` バインディング）に保存する（`session:{token}` → `{ userId, expiresAt }`）。
+- セッションは D1 ではなく **Cloudflare Workers KV**（`SESSIONS` バインディング）に保存する（`session:{token}` → `{ userId, expiresAt, sessionVersion }`）。`sessionVersion` は `users.session_version` と一致しないと無効。
 - インデックス: `group_members(user_id)`、`study_records(group_id, datetime(study_datetime, '+' || COALESCE(duration_minutes, 0) || ' minutes') DESC, id DESC)`（`idx_study_records_group_sort`。終了時刻でのカーソルページネーション用）、`study_records(user_id)`、`record_reactions(record_id)`、`push_subscriptions(user_id)`、`app_notifications(enabled, created_at DESC)`。
 - `record_reactions` は学習記録へのスタンプ。同一ユーザーが同一記録に複数種類つけられる。同一ユーザー×同一スタンプは UNIQUE。記録削除時は CASCADE で消える。安定キーと表示絵文字の対応は `shared/schemas.ts` の `REACTION_STAMP_EMOJI`。
 - スキーマを変更する場合は `migrations/` に新しい番号のマイグレーションファイルを追加すること。適用済みの migration はすべて不変とし、変更したい場合も新しい番号の migration を追加する（既存の `0001_init.sql` は本番適用済みの可能性があるため直接編集しない）。
@@ -117,6 +118,7 @@ erDiagram
   - `0014_study_record_end_sort.sql`: `idx_study_records_group_sort` を終了時刻（`study_datetime` + `duration_minutes`）基準に差し替え。
   - `0015_user_time_input_mode.sql`: `users.time_input_mode`（`default` / `analog_clock`）を追加。
   - `0016_duration_minutes_any_minute.sql`: `duration_minutes` を 1〜1439 の任意分に変更（`study_records` rebuild + `record_reactions` Detach / Reattach）。
+  - `0017_user_session_version.sql`: `users.session_version`（DEFAULT 0）を追加。
 - 本番 D1 は SemVer タグ（`vX.Y.Z`）push 後の [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) の production release で、Time Travel の migration 前復旧ポイントを記録してから apply する。同じ job が migration 完了後に Worker をデプロイするため、Worker が新スキーマを先行して参照しない。`main` へのマージだけでは本番 D1 は更新されない。
 - rename / drop / NOT NULL 化などの破壊的変更は、旧 Worker と共存できる追加変更（expand）と旧スキーマを削除する変更（contract）を別リリースに分ける。Worker のロールバックでは D1 スキーマは戻らないため、必要時は release summary の Time Travel bookmark を使う。
 - **`0009`–`0012`:** リモート適用時に `record_reactions` を空にした既知事実。SQL は不変・再適用しない（本番適用済み・このパターンをコピー禁止）。

@@ -1,6 +1,6 @@
 /**
  * Workers KV(`SESSIONS`)を使ったセッション管理ユーティリティ。
- * `session:{token}` -> `{ userId, expiresAt }` を保存する。
+ * `session:{token}` -> `{ userId, expiresAt, sessionVersion }` を保存する。
  * KVのTTL機能(`expirationTtl`)でexpireを管理し、ログアウト時は明示的に削除する。
  */
 import { z } from "zod";
@@ -11,11 +11,14 @@ const SESSION_KEY_PREFIX = "session:";
 export interface SessionData {
   userId: string;
   expiresAt: number; // epoch seconds
+  sessionVersion: number;
 }
 
 const SessionDataSchema = z.object({
   userId: z.string().min(1),
   expiresAt: z.number(),
+  // 旧セッションは sessionVersion を持たない。未設定は 0 として扱う。
+  sessionVersion: z.number().int().nonnegative().optional().default(0),
 });
 
 function sessionKey(token: string): string {
@@ -37,11 +40,12 @@ function generateSessionToken(): string {
 export async function createSession(
   kv: KVNamespace,
   userId: string,
+  sessionVersion: number,
   ttlSeconds: number = SESSION_TTL_SECONDS,
 ): Promise<{ token: string; expiresAt: number }> {
   const token = generateSessionToken();
   const expiresAt = Math.floor(Date.now() / 1000) + ttlSeconds;
-  const data: SessionData = { userId, expiresAt };
+  const data: SessionData = { userId, expiresAt, sessionVersion };
   await kv.put(sessionKey(token), JSON.stringify(data), {
     expirationTtl: ttlSeconds,
   });

@@ -13,6 +13,7 @@ function userRow(overrides: Partial<UserRow> = {}): UserRow {
 		bio: null,
 		avatar_key: null,
 		time_input_mode: "default",
+		session_version: 0,
 		created_at: "2026-08-01T00:00:00.000Z",
 		...overrides,
 	};
