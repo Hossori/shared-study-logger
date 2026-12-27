@@ -25,6 +25,7 @@ export interface UserRow {
   email: string;
   password_hash: string;
   password_salt: string;
+  password_iterations: number;
   display_name: string;
   role: string | null;
   bio: string | null;
@@ -206,12 +207,13 @@ export async function updateUserPassword(
   userId: string,
   passwordHash: string,
   passwordSalt: string,
+  passwordIterations: number,
 ): Promise<void> {
   await db
     .prepare(
-      "UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?",
+      "UPDATE users SET password_hash = ?, password_salt = ?, password_iterations = ? WHERE id = ?",
     )
-    .bind(passwordHash, passwordSalt, userId)
+    .bind(passwordHash, passwordSalt, passwordIterations, userId)
     .run();
 }
 
@@ -245,6 +247,7 @@ export interface CreateUserInput {
   email: string;
   passwordHash: string;
   passwordSalt: string;
+  passwordIterations: number;
   displayName: string;
 }
 
@@ -257,14 +260,15 @@ export async function createUser(
   await db
     .prepare(
       `INSERT INTO users
-        (id, email, password_hash, password_salt, display_name, bio, avatar_key, role, created_at)
-       VALUES (?, ?, ?, ?, ?, NULL, NULL, 'USER', ?)`,
+        (id, email, password_hash, password_salt, password_iterations, display_name, bio, avatar_key, role, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, 'USER', ?)`,
     )
     .bind(
       input.id,
       input.email,
       input.passwordHash,
       input.passwordSalt,
+      input.passwordIterations,
       input.displayName,
       now,
     )
@@ -391,7 +395,7 @@ export async function listAllGroupsWithMembers(
     .prepare(
       `SELECT gm.group_id,
               u.id, u.email, u.password_hash, u.password_salt, u.display_name,
-              u.role, u.bio, u.avatar_key, u.time_input_mode, u.session_version, u.created_at
+              u.role, u.bio, u.avatar_key, u.time_input_mode, u.password_iterations, u.session_version, u.created_at
        FROM group_members gm
        INNER JOIN users u ON u.id = gm.user_id
        ORDER BY gm.joined_at ASC, u.id ASC`,

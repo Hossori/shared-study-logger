@@ -8,6 +8,7 @@ function userRow(overrides: Partial<UserRow> = {}): UserRow {
 		email: "admin@example.com",
 		password_hash: "hash",
 		password_salt: "salt",
+		password_iterations: 600_000,
 		display_name: "管理者",
 		role: "USER",
 		bio: null,
