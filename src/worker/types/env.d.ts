@@ -1,7 +1,8 @@
 /**
- * `worker-configuration.d.ts`（`wrangler types` で自動生成）は D1/KV/Queue の
+ * `worker-configuration.d.ts`（`cf workers types` で自動生成）は D1/KV/Queue の
  * バインディングのみを型付けする。シークレット・環境変数（`.dev.vars` /
- * `wrangler secret put`）は wrangler.jsonc の `vars` に定義していないため自動生成
+ * `cf workers secrets update`）は `cloudflare.config.ts` の `bindings.secret()` のみで
+ * 宣言しており `vars` に載せていないため自動生成
  * されず、ここで宣言をマージして型を補う。
  *
  * - VAPID_PUBLIC_KEY: Web Push用VAPID公開鍵（base64url、秘匿不要）
@@ -12,4 +13,15 @@ interface Env {
   VAPID_PUBLIC_KEY: string;
   VAPID_PRIVATE_KEY: string;
   VAPID_ADMIN_CONTACT: string;
+  /** preview モードには無いが、本番・テスト Worker では必須 */
+  PUSH_QUEUE: Queue;
+}
+
+declare namespace Cloudflare {
+  interface Env {
+    VAPID_PUBLIC_KEY: string;
+    VAPID_PRIVATE_KEY: string;
+    VAPID_ADMIN_CONTACT: string;
+    PUSH_QUEUE: Queue;
+  }
 }

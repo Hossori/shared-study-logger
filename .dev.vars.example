@@ -1,5 +1,5 @@
-## ローカル開発用の環境変数(wrangler dev / vite dev で読み込まれる)。
-## 本番はコミットせず、`wrangler secret put`でシークレットとして設定すること。
+## ローカル開発用の環境変数（`vite dev` で読み込まれる）。
+## 本番はコミットせず、`pnpm exec cf workers secrets update` でシークレットとして設定すること。
 
 ## VAPID公開鍵(フロントのpushManager.subscribe()のapplicationServerKeyや
 ## GET /api/push/vapid-public-key のレスポンスに使う。秘匿不要)

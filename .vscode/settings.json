@@ -11,10 +11,12 @@
 	"prettier.requireConfig": true,
 	"files.watcherExclude": {
 		"**/dist/**": true,
+		"**/.cloudflare/**": true,
 		"**/.wrangler/**": true
 	},
 	"search.exclude": {
 		"**/dist": true,
+		"**/.cloudflare": true,
 		"**/.wrangler": true,
 		"**/pnpm-lock.yaml": true
 	},
@@ -72,7 +74,7 @@
 			"name": "shared-study-logger-db (local D1)",
 			"driver": "SQLite",
 			"previewLimit": 50,
-			"database": "./.wrangler/state/v3/d1/miniflare-D1DatabaseObject/389ba5cf95e49ecaa8799c735edbd951dad3998bea383b3e1f76b44b2806c806.sqlite"
+			"database": "./.cloudflare/state/v3/d1/miniflare-D1DatabaseObject/389ba5cf95e49ecaa8799c735edbd951dad3998bea383b3e1f76b44b2806c806.sqlite"
 		}
 	]
 }

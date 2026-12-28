@@ -20,7 +20,7 @@ export default defineConfig({
 				path.join(root, "migrations"),
 			);
 			return {
-				wrangler: { configPath: path.join(root, "wrangler.test.jsonc") },
+				config: true,
 				miniflare: {
 					bindings: {
 						TEST_MIGRATIONS: migrations,

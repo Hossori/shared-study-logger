@@ -17,15 +17,16 @@
  *   ALLOW_REMOTE_SEED=1 node scripts/seed-users.mjs --remote   # 本番D1(--remote)に投入
  *
  * 生成したSQLは `scripts/.seed-output.sql` にも書き出すので、
- * `wrangler d1 execute` が使えない環境では手動実行することもできる。
+ * `cf d1 raw` が使えない環境では手動実行することもできる。
  */
 import { webcrypto } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
-const DB_NAME = "shared-study-logger-db";
+/** 本番・ローカル D1 の UUID（`cloudflare.config.ts` の DB バインドと一致） */
+const PROD_D1_ID = "de455ad0-4b51-491f-aaab-92e456e0ed37";
 const PBKDF2_ITERATIONS = 600_000;
 /** Vite plugin v2 / `vite dev` が使うローカル永続化ディレクトリ（`cf` の既定） */
 const LOCAL_PERSIST_TO = ".cloudflare/state";
@@ -195,8 +196,12 @@ async function buildSeedSql() {
   };
 }
 
-function runWrangler(wranglerBin, projectRoot, args) {
-  execFileSync(process.execPath, [wranglerBin, ...args], {
+function cfBinPath(projectRoot) {
+  return path.join(projectRoot, "node_modules", "cf", "bin", "cf");
+}
+
+function runCf(projectRoot, args) {
+  execFileSync(cfBinPath(projectRoot), args, {
     stdio: "inherit",
     cwd: projectRoot,
   });
@@ -257,13 +262,6 @@ function main() {
       path.dirname(fileURLToPath(import.meta.url)),
       "..",
     );
-    const wranglerBin = path.join(
-      projectRoot,
-      "node_modules",
-      "wrangler",
-      "bin",
-      "wrangler.js",
-    );
     const outputPath = path.join(
       path.dirname(fileURLToPath(import.meta.url)),
       ".seed-output.sql",
@@ -301,53 +299,54 @@ function main() {
 
     if (skipExecute) {
       console.log(
-        "\n--sql-only が指定されたため wrangler d1 execute の自動実行はスキップしました。",
+        "\n--sql-only が指定されたため cf d1 raw の自動実行はスキップしました。",
       );
       console.log(
-        `手動で実行する場合: npx wrangler d1 execute ${DB_NAME} ${remote ? "--remote" : "--local"} --file=${outputPath} --yes`,
+        `手動で実行する場合: pnpm exec cf d1 raw ${PROD_D1_ID} ${remote ? "" : "--local "}--sql "$(cat ${outputPath})"`,
       );
       return;
     }
 
-    const target = remote ? "--remote" : "--local";
-    const localPersistArgs = remote ? [] : ["--persist-to", LOCAL_PERSIST_TO];
+    const databaseId = PROD_D1_ID;
+    const sqlFromFile = readFileSync(outputPath, "utf8");
+    const localArgs = remote ? [] : ["--local", "--persist-to", LOCAL_PERSIST_TO];
     try {
       if (reset) {
         resetLocalDb(projectRoot);
         console.log(
-          `\n# wrangler d1 migrations apply ${DB_NAME} --local --persist-to ${LOCAL_PERSIST_TO} を実行します...`,
+          `\n# cf d1 migrations apply ${PROD_D1_ID} --local --persist-to ${LOCAL_PERSIST_TO} を実行します...`,
         );
-        runWrangler(wranglerBin, projectRoot, [
+        runCf(projectRoot, [
           "d1",
           "migrations",
           "apply",
-          DB_NAME,
+          PROD_D1_ID,
           "--local",
-          ...localPersistArgs,
+          "--persist-to",
+          LOCAL_PERSIST_TO,
         ]);
       }
 
       console.log(
-        `\n# wrangler d1 execute ${DB_NAME} ${target} --file=${outputPath} --yes を実行します...`,
+        `\n# cf d1 raw ${databaseId} ${remote ? "(remote)" : "--local"} --sql <seed> を実行します...`,
       );
-      runWrangler(wranglerBin, projectRoot, [
+      runCf(projectRoot, [
         "d1",
-        "execute",
-        DB_NAME,
-        target,
-        ...localPersistArgs,
-        `--file=${outputPath}`,
-        "--yes",
+        "raw",
+        databaseId,
+        ...localArgs,
+        "--sql",
+        sqlFromFile,
       ]);
       console.log("\n✅ シード投入が完了しました。");
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.error(
-        "\n⚠️ シード投入の自動実行に失敗しました（ローカルD1の削除失敗・ファイルロック、マイグレーション/execute の失敗、未ログインなどが考えられます）。",
+        "\n⚠️ シード投入の自動実行に失敗しました（ローカルD1の削除失敗・ファイルロック、マイグレーション/raw の失敗、未ログインなどが考えられます）。",
       );
       console.error(`原因: ${message}`);
       console.error(
-        `手動で実行する場合: npx wrangler d1 execute ${DB_NAME} ${target} --file=${outputPath} --yes`,
+        `手動で実行する場合: pnpm exec cf d1 raw ${databaseId} ${remote ? "" : "--local "}--sql "$(cat ${outputPath})"`,
       );
       process.exitCode = 1;
     }

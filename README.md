@@ -56,7 +56,7 @@ shared-study-logger/
       routes/            # auth / users / groups / records / push / notifications / admin-* の各エンドポイント
       lib/               # 認証・セッション・DBアクセス・Push送信・応答検証のヘルパー
       middleware/        # 認証・管理者・クライアント API 版のミドルウェア
-      types/env.d.ts     # wrangler typesが生成しないシークレットの型補完
+      types/env.d.ts     # cf workers types が生成しないシークレットの型補完
     react-app/         # Reactフロントエンド
       app/               # 起動、ルータ、ガード、シェル、横断エフェクト
       pages/             # URL に対応する画面（複数 feature の合成）
@@ -76,8 +76,7 @@ shared-study-logger/
     sw.ts               # カスタムService Worker（injectManifestのソース）
     manifest.webmanifest
     icons/
-  cloudflare.config.ts  # Worker デプロイ設定（Vite plugin v2 / cf deploy）
-  wrangler.jsonc        # Wrangler CLI 用（D1 migration 等）。ID は cloudflare.config.ts と揃える
+  cloudflare.config.ts  # Worker デプロイ・バインド ID・D1 migration（cf d1）の正本
 ```
 
 ## セットアップ手順（ローカル開発）
@@ -91,22 +90,22 @@ pnpm install
 ### 2. Cloudflareリソースの準備
 
 このプロジェクトは D1（`shared-study-logger-db`）・KV（`SESSIONS`）・Queue（`push-notifications` /
-`push-notifications-dlq`）を利用します。`wrangler.jsonc` に既に本番リソースのIDが設定されていますが、
-ローカル開発では `wrangler` がローカルエミュレーション用のSQLite/KVを自動生成するため、追加の準備は不要です。
+`push-notifications-dlq`）を利用します。`cloudflare.config.ts` に本番リソースの ID が設定されていますが、
+ローカル開発では Vite / Miniflare がローカル永続化（`.cloudflare/state`）を使うため、追加の準備は不要です。
 別環境で作り直す場合は以下を参考にしてください。
 
 ```bash
-pnpm exec wrangler d1 create shared-study-logger-db
-pnpm exec wrangler kv namespace create SESSIONS
-pnpm exec wrangler queues create push-notifications
-pnpm exec wrangler queues create push-notifications-dlq
-# wrangler.jsonc の database_id / kv id を出力内容に置き換える
+pnpm exec cf d1 create --name shared-study-logger-db
+pnpm exec cf kv namespaces create --title SESSIONS
+pnpm exec cf queues create push-notifications
+pnpm exec cf queues create push-notifications-dlq
+# cloudflare.config.ts の d1 id / kv id を出力内容に置き換える
 ```
 
 ### 3. ローカルD1へのマイグレーション適用
 
 ```bash
-pnpm exec wrangler d1 migrations apply shared-study-logger-db --local --persist-to .cloudflare/state
+pnpm exec cf d1 migrations apply de455ad0-4b51-491f-aaab-92e456e0ed37 --local
 ```
 
 ### 4. 環境変数（`.dev.vars`）の設定
@@ -152,17 +151,17 @@ pnpm dev
 
 | 名前                  | 用途                                                            | ローカルでの設定方法 | 本番での設定方法                          |
 | --------------------- | --------------------------------------------------------------- | -------------------- | ----------------------------------------- |
-| `VAPID_PUBLIC_KEY`    | Web Push購読(`applicationServerKey`)およびVAPID署名に使う公開鍵 | `.dev.vars`          | `wrangler secret put VAPID_PUBLIC_KEY`    |
-| `VAPID_PRIVATE_KEY`   | VAPID署名生成に使う秘密鍵（JWK形式、要秘匿）                    | `.dev.vars`          | `wrangler secret put VAPID_PRIVATE_KEY`   |
-| `VAPID_ADMIN_CONTACT` | VAPID JWTの`sub`クレームに使う連絡先（`mailto:`形式推奨）       | `.dev.vars`          | `wrangler secret put VAPID_ADMIN_CONTACT` |
+| `VAPID_PUBLIC_KEY`    | Web Push購読(`applicationServerKey`)およびVAPID署名に使う公開鍵 | `.dev.vars`          | `pnpm exec cf workers secrets update VAPID_PUBLIC_KEY --worker shared-study-logger`    |
+| `VAPID_PRIVATE_KEY`   | VAPID署名生成に使う秘密鍵（JWK形式、要秘匿）                    | `.dev.vars`          | `pnpm exec cf workers secrets update VAPID_PRIVATE_KEY --worker shared-study-logger`   |
+| `VAPID_ADMIN_CONTACT` | VAPID JWTの`sub`クレームに使う連絡先（`mailto:`形式推奨）       | `.dev.vars`          | `pnpm exec cf workers secrets update VAPID_ADMIN_CONTACT --worker shared-study-logger` |
 
-`wrangler.jsonc` が生成する `worker-configuration.d.ts` はこれらのシークレット/varsを
+`cf workers types` が生成する `worker-configuration.d.ts` はこれらのシークレット/varsを
 型付けしないため、`src/worker/types/env.d.ts` でグローバル`interface Env`の宣言マージにより
-型を補完しています（`wrangler types` を再実行しても上書きされません）。
+型を補完しています（`pnpm run cf-typegen` を再実行しても上書きされません）。
 
 D1・KV・Queueのバインディング（`DB` / `SESSIONS` / `PUSH_QUEUE`）は `cloudflare.config.ts`
-（デプロイ）と `wrangler.jsonc`（Wrangler CLI）で設定済みのため、環境変数としての追加設定は不要です。
-`VAPID_*` 3つは `cloudflare.config.ts` で `bindings.secret()` として宣言し、値は上表のとおりローカルでは `.dev.vars`、preview／本番では `wrangler secret put` で渡します。
+で設定済みのため、環境変数としての追加設定は不要です。
+`VAPID_*` 3つは `cloudflare.config.ts` で `bindings.secret()` として宣言し、値は上表のとおりローカルでは `.dev.vars`、preview／本番では `cf workers secrets update` で渡します。
 
 ## ビルド・検証
 
@@ -207,7 +206,7 @@ git push origin v1.1.0
 2. リモート D1 マイグレーションを適用し、未適用がないことを確認する
 3. 同じコミットの Worker と静的アセットをデプロイする（`pnpm build && pnpm run deploy`）
 
-Time Travel の復旧ポイントと、Wrangler が migration 成功後に作成するバックアップを利用するため、
+Time Travel の復旧ポイントと、Cloudflare が migration 成功後に保持するバックアップを利用するため、
 通常のリリースでは SQL dump の外部保管は行いません。
 
 GitHub リポジトリの Secrets に `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` が必要です。
@@ -216,16 +215,16 @@ D1 適用には D1 Edit を付与します（既存バインディング利用�
 必要最小権限を追加）。これらは GitHub Environment `production` のシークレットとして設定します。
 タグ push がリリース意思になるため、Required reviewers は不要です。
 
-ローカルから直接デプロイする場合は Cloudflare への `wrangler login` が必要です。
+ローカルから直接デプロイする場合は Cloudflare への `pnpm exec cf auth login` が必要です。
 
 ### 1. 本番シークレットの設定
 
 `.dev.vars` と同じ値（または本番用に新規生成した値）を対話プロンプトで入力します。
 
 ```bash
-pnpm exec wrangler secret put VAPID_PRIVATE_KEY
-pnpm exec wrangler secret put VAPID_PUBLIC_KEY
-pnpm exec wrangler secret put VAPID_ADMIN_CONTACT
+pnpm exec cf workers secrets update VAPID_PRIVATE_KEY --worker shared-study-logger
+pnpm exec cf workers secrets update VAPID_PUBLIC_KEY --worker shared-study-logger
+pnpm exec cf workers secrets update VAPID_ADMIN_CONTACT --worker shared-study-logger
 ```
 
 ローカルとは別に本番用のVAPID鍵ペアを新規生成する場合は、フロント側で参照している
@@ -247,7 +246,7 @@ Release summary には migration 前の Time Travel bookmark と復元コマン�
 実行してください。
 
 ```bash
-pnpm exec wrangler d1 time-travel restore shared-study-logger-db --bookmark=<bookmark>
+pnpm exec cf d1 time-travel restore de455ad0-4b51-491f-aaab-92e456e0ed37 --bookmark=<bookmark>
 ```
 
 緊急時にローカルから D1 を直接操作する場合も、事前に Time Travel の復旧ポイントを確認し、
@@ -295,7 +294,7 @@ Queue は未接続のため Web Push は送らない。
 3. Environment `preview` に `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` を設定する
 4. トークンは対象アカウントに限定し、Worker デプロイには Workers Scripts: Edit、
    D1 適用には D1 Edit を付与する
-5. VAPID は `pnpm exec wrangler secret put <NAME> --env preview` で preview Worker にだけ入れる
+5. VAPID は `pnpm exec cf workers secrets update <NAME> --worker shared-study-logger-preview --mode preview` で preview Worker にだけ入れる
 
 #### 手動デプロイ
 
@@ -309,7 +308,7 @@ pnpm run deploy:preview
 
 `node scripts/seed-users.mjs --remote` は本番 D1 向けなので使わない。
 preview D1 へ SQL を流す場合は
-`pnpm exec wrangler d1 execute shared-study-logger-db-preview --remote --env preview`。
+`pnpm exec cf d1 raw 95d74ca6-3d93-4db0-8f6e-c808da94f516 --mode preview --sql "<SQL>"`。
 
 #### 自動デプロイ
 

@@ -15,7 +15,7 @@
       "gitの履歴を書き換える操作は承認を求める",
       "権限の変更は承認を求める",
       "本番環境へのアクセスは承認を求める",
-      "pnpm deploy / wrangler deploy（dry-run 以外）は承認を求める",
+      "pnpm deploy / cf deploy（dry-run 以外）は承認を求める",
       "git push --force は承認を求める",
       "GitHub MCP の書き込み操作は承認を求める",
       "Playwright MCP / IDE Browser 操作は承認を求める",

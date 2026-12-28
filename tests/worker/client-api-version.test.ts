@@ -42,12 +42,12 @@ describe("client API version middleware", () => {
 	});
 
 	it("requires the current version header on real API requests", async () => {
-		const missing = await exports.default.fetch(
+		const missing = await exports.default!.fetch(
 			new Request("http://example.com/api/"),
 		);
 		expect(missing.status).toBe(426);
 
-		const response = await exports.default.fetch(
+		const response = await exports.default!.fetch(
 			new Request("http://example.com/api/", {
 				headers: { [CLIENT_API_VERSION_HEADER]: CLIENT_API_VERSION },
 			}),
@@ -117,7 +117,7 @@ describe("client API version middleware", () => {
 			"SELECT COUNT(*) AS count FROM study_records",
 		).first<{ count: number }>();
 
-		const response = await exports.default.fetch(
+		const response = await exports.default!.fetch(
 			new Request(
 				`http://example.com/api/groups/${SEED.groupMember}/records`,
 				{
@@ -150,7 +150,7 @@ describe("client API version middleware", () => {
 	])(
 		"rejects a %s login before issuing a session",
 		async (_description, version) => {
-			const response = await exports.default.fetch(
+			const response = await exports.default!.fetch(
 				new Request("http://example.com/api/auth/login", {
 					method: "POST",
 					headers: {

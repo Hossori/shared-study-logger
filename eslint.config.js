@@ -13,7 +13,7 @@ export default tseslint.config(
 			"test-results",
 			"coverage",
 			"blob-report",
-			// wrangler types 生成物（内部の eslint-disable が unused 警告になる）
+			// cf workers types 生成物（内部の eslint-disable が unused 警告になる）
 			"worker-configuration.d.ts",
 		],
 	},

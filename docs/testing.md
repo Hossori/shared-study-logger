@@ -39,7 +39,7 @@ Push 実送信・購読 UI・PWA / Service Worker / iOS 実機は [manual-checkl
 
 ## Workers
 
-- 設定: `wrangler.test.jsonc`（assets 無し）+ `vitest.worker.config.ts`
+- 設定: `cloudflare.config.ts`（`test` モード）+ `vitest.worker.config.ts`（`config: true`）
 - マイグレーション: `readD1Migrations` → binding `TEST_MIGRATIONS` → `tests/worker/apply-migrations.ts` で `applyD1Migrations`
 - ランタイム: `import { env, exports } from "cloudflare:workers"`。`applyD1Migrations` は `cloudflare:test`
 - Queue は `env.PUSH_QUEUE.send` の呼び出し確認（mock）
@@ -58,7 +58,7 @@ Push 実送信・購読 UI・PWA / Service Worker / iOS 実機は [manual-checkl
 
 - 時刻・乱数が必要なアサーションは固定値にする
 - worker の DB 書き込みはテスト間で隔離する
-- CI は ubuntu。Windows で `wrangler d1` が失敗する場合は WSL または CI を正とする
+- CI は ubuntu。Windows で `cf d1` が失敗する場合は WSL または CI を正とする
 - 同じディレクトリに、拡張子を除いた名前の綴りが大文字小文字だけ違うファイルを置かない。Windows では同じモジュール名になるためエラーとなるが、Linux の `tsc` は通るという不整合が起きるため。左記は `pnpm run check:path-casing` で落とす
 
 ## 変更時
