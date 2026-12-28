@@ -47,7 +47,7 @@ export function workerFetch(
 	input: RequestInfo | URL,
 	init?: RequestInit,
 ): Promise<Response> {
-	return exports.default.fetch(withCurrentClientApiVersion(input, init));
+	return exports.default!.fetch(withCurrentClientApiVersion(input, init));
 }
 
 export async function seedMinimalDb(): Promise<void> {

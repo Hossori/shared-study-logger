@@ -5,13 +5,13 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const d1Dir = path.join(
 	root,
-	'.wrangler/state/v3/d1/miniflare-D1DatabaseObject',
+	'.cloudflare/state/v3/d1/miniflare-D1DatabaseObject',
 );
 
 if (!fs.existsSync(d1Dir)) {
 	console.error(
 		'Local D1 directory not found. Run migrations first:\n' +
-			'  pnpm exec wrangler d1 migrations apply shared-study-logger-db --local',
+			'  pnpm exec cf d1 migrations apply de455ad0-4b51-491f-aaab-92e456e0ed37 --local',
 	);
 	process.exit(1);
 }

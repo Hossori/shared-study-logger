@@ -49,14 +49,13 @@
     "vite": "^7.3.8",
     "vite-plugin-pwa": "^1.3.0",
     "vitest": "^4.1.12",
-    "workbox-precaching": "^7.4.1",
-    "wrangler": "4.88.0"
+    "workbox-precaching": "^7.4.1"
   },
   "private": true,
   "scripts": {
     "build": "tsc -b && vite build",
     "build:preview": "node scripts/build-preview.mjs",
-    "cf-typegen": "wrangler types",
+    "cf-typegen": "cf workers types -o worker-configuration.d.ts",
     "check": "pnpm typecheck && vite build && cf deploy --dry-run --prebuilt",
     "check:d1-migrations": "node scripts/check-d1-migrations.mjs",
     "check:path-casing": "node scripts/check-path-casing.mjs",
@@ -69,7 +68,7 @@
     "format": "prettier --write \"src/react-app/**/*.{ts,tsx}\" \"shared/**/*.ts\"",
     "format:check": "prettier --check \"src/react-app/**/*.{ts,tsx}\" \"shared/**/*.ts\"",
     "lint": "eslint .",
-    "migrate:preview": "wrangler d1 migrations apply shared-study-logger-db-preview --remote --env preview",
+    "migrate:preview": "cf d1 migrations apply 95d74ca6-3d93-4db0-8f6e-c808da94f516 --mode preview",
     "prepare": "simple-git-hooks",
     "preview": "pnpm build && vite preview",
     "seed": "node scripts/seed-users.mjs",
