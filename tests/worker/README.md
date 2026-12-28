@@ -1,6 +1,6 @@
 # Workers 統合テスト
 
-`@cloudflare/vitest-pool-workers` + `wrangler.test.jsonc`（assets 無し）で API を検証する。
+`@cloudflare/vitest-plugin` + `wrangler.test.jsonc`（assets 無し）で API を検証する。
 
 ```bash
 pnpm test:worker

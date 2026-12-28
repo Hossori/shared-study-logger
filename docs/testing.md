@@ -7,7 +7,7 @@ Vitest を主戦場、Playwright は薄いスモーク（≤7本）。地図は 
 | 層 | ツール | 配置 | コマンド |
 | -- | ------ | ---- | -------- |
 | unit | Vitest (Node) | `tests/unit/**` | `pnpm test` |
-| worker | `@cloudflare/vitest-pool-workers` | `tests/worker/**` | `pnpm test:worker` |
+| worker | `@cloudflare/vitest-plugin` | `tests/worker/**` | `pnpm test:worker` |
 | e2e | Playwright | `e2e/**` | `pnpm test:e2e`（スモーク ≤7） |
 
 ```bash
