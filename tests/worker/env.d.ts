@@ -4,7 +4,7 @@
  * 公式 fixture と同様に Cloudflare.Env を拡張する
  * （`import { env } from "cloudflare:workers"` の型は Cloudflare.Env）。
  */
-/// <reference types="@cloudflare/vitest-pool-workers/types" />
+/// <reference types="@cloudflare/vitest-plugin/types" />
 
 declare namespace Cloudflare {
 	interface Env {
