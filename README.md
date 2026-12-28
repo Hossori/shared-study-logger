@@ -97,8 +97,8 @@ pnpm install
 ```bash
 pnpm exec cf d1 create --name shared-study-logger-db
 pnpm exec cf kv namespaces create --title SESSIONS
-pnpm exec cf queues create push-notifications
-pnpm exec cf queues create push-notifications-dlq
+pnpm exec cf queues create --queue-name push-notifications
+pnpm exec cf queues create --queue-name push-notifications-dlq
 # cloudflare.config.ts の d1 id / kv id を出力内容に置き換える
 ```
 
