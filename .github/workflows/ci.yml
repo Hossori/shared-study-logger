@@ -92,7 +92,7 @@ jobs:
       - name: Prepare local D1 + seed
         run: |
           # --local と seed はローカル D1 のみ。本番 D1 には触れない。
-          pnpm exec wrangler d1 migrations apply shared-study-logger-db --local
+          pnpm exec wrangler d1 migrations apply shared-study-logger-db --local --persist-to .cloudflare/state
           pnpm seed
       - name: Create .dev.vars for Vite
         run: |

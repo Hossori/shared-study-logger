@@ -27,6 +27,8 @@ import path from "node:path";
 
 const DB_NAME = "shared-study-logger-db";
 const PBKDF2_ITERATIONS = 600_000;
+/** Vite plugin v2 / `vite dev` が使うローカル永続化ディレクトリ（`cf` の既定） */
+const LOCAL_PERSIST_TO = ".cloudflare/state";
 
 /** @type {{ id: string, email: string, password: string, displayName: string, role: "ADMIN" | "USER" }[]} */
 const SAMPLE_USERS = [
@@ -201,11 +203,19 @@ function runWrangler(wranglerBin, projectRoot, args) {
 }
 
 function resetLocalDb(projectRoot) {
-  const d1StatePath = path.join(projectRoot, ".wrangler", "state", "v3", "d1");
-  if (existsSync(d1StatePath)) {
+  const d1StatePaths = [
+    path.join(projectRoot, LOCAL_PERSIST_TO, "v3", "d1"),
+    path.join(projectRoot, ".wrangler", "state", "v3", "d1"),
+  ];
+  let removed = false;
+  for (const d1StatePath of d1StatePaths) {
+    if (!existsSync(d1StatePath)) {
+      continue;
+    }
     try {
       rmSync(d1StatePath, { recursive: true, force: true });
       console.log(`# ローカルD1をリセットしました: ${d1StatePath}`);
+      removed = true;
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       const wrapped = new Error(
@@ -216,7 +226,8 @@ function resetLocalDb(projectRoot) {
       wrapped.cause = error;
       throw wrapped;
     }
-  } else {
+  }
+  if (!removed) {
     console.log("# ローカルD1は未作成のためリセットはスキップしました。");
   }
 }
@@ -299,11 +310,12 @@ function main() {
     }
 
     const target = remote ? "--remote" : "--local";
+    const localPersistArgs = remote ? [] : ["--persist-to", LOCAL_PERSIST_TO];
     try {
       if (reset) {
         resetLocalDb(projectRoot);
         console.log(
-          `\n# wrangler d1 migrations apply ${DB_NAME} --local を実行します...`,
+          `\n# wrangler d1 migrations apply ${DB_NAME} --local --persist-to ${LOCAL_PERSIST_TO} を実行します...`,
         );
         runWrangler(wranglerBin, projectRoot, [
           "d1",
@@ -311,6 +323,7 @@ function main() {
           "apply",
           DB_NAME,
           "--local",
+          ...localPersistArgs,
         ]);
       }
 
@@ -322,6 +335,7 @@ function main() {
         "execute",
         DB_NAME,
         target,
+        ...localPersistArgs,
         `--file=${outputPath}`,
         "--yes",
       ]);

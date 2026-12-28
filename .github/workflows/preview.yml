@@ -162,7 +162,7 @@ jobs:
           pnpm run deploy:preview | tee "$log_file"
           preview_url="$(grep -Eo 'https://shared-study-logger-preview\.[^[:space:]]+\.workers\.dev' "$log_file" | tail -n 1)"
           if [[ -z "$preview_url" ]]; then
-            echo "Failed to read preview URL from wrangler deploy output."
+            echo "Failed to read preview URL from cf deploy output."
             exit 1
           fi
           echo "url=${preview_url}" >> "$GITHUB_OUTPUT"

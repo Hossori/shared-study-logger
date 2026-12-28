@@ -5,7 +5,7 @@
 ## 前提
 
 ```bash
-pnpm exec wrangler d1 migrations apply shared-study-logger-db --local
+pnpm exec wrangler d1 migrations apply shared-study-logger-db --local --persist-to .cloudflare/state
 pnpm seed
 # .dev.vars に VAPID_* があること（README 参照）
 pnpm playwright:install
