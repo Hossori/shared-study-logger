@@ -76,7 +76,8 @@ shared-study-logger/
     sw.ts               # カスタムService Worker（injectManifestのソース）
     manifest.webmanifest
     icons/
-  wrangler.jsonc        # D1 / KV / Queue バインディング設定
+  cloudflare.config.ts  # Worker デプロイ設定（Vite plugin v2 / cf deploy）
+  wrangler.jsonc        # Wrangler CLI 用（D1 migration 等）。ID は cloudflare.config.ts と揃える
 ```
 
 ## セットアップ手順（ローカル開発）
@@ -105,7 +106,7 @@ pnpm exec wrangler queues create push-notifications-dlq
 ### 3. ローカルD1へのマイグレーション適用
 
 ```bash
-pnpm exec wrangler d1 migrations apply shared-study-logger-db --local
+pnpm exec wrangler d1 migrations apply shared-study-logger-db --local --persist-to .cloudflare/state
 ```
 
 ### 4. 環境変数（`.dev.vars`）の設定
@@ -159,13 +160,16 @@ pnpm dev
 型付けしないため、`src/worker/types/env.d.ts` でグローバル`interface Env`の宣言マージにより
 型を補完しています（`wrangler types` を再実行しても上書きされません）。
 
-D1・KV・Queueのバインディング（`DB` / `SESSIONS` / `PUSH_QUEUE`）は `wrangler.jsonc` で
-設定済みのため、環境変数としての追加設定は不要です。
+D1・KV・Queueのバインディング（`DB` / `SESSIONS` / `PUSH_QUEUE`）は `cloudflare.config.ts`
+（デプロイ）と `wrangler.jsonc`（Wrangler CLI）で設定済みのため、環境変数としての追加設定は不要です。
+`VAPID_*` 3つは `cloudflare.config.ts` で `bindings.secret()` として宣言し、値は上表のとおりローカルでは `.dev.vars`、preview／本番では `wrangler secret put` で渡します。
 
 ## ビルド・検証
 
-ローカル開発は `pnpm dev`。本番ビルドは `pnpm build`（`dist/client` に静的アセットと `sw.js`、
-`dist/shared_study_logger` に Worker バンドル）。整形は `pnpm run format` / `pnpm run format:check`。
+ローカル開発は `pnpm dev`（`vite`）。本番ビルドは `pnpm build`（`tsc -b` のあと `vite build` で
+`.cloudflare/output` にデプロイ用 Build Output を生成。ローカル確認用に `dist/` も出力される）。
+preview 用は `pnpm run build:preview`（`vite build --mode preview`）。整形は
+`pnpm run format` / `pnpm run format:check`。
 
 テストとコミット前ゲートは [`docs/testing.md`](docs/testing.md)。
 E2E の前提手順は [`e2e/README.md`](e2e/README.md)。
@@ -270,14 +274,14 @@ pnpm build && pnpm run deploy
 ```
 
 （`pnpm deploy` は pnpm 本体の CLI のため、スクリプト実行は `pnpm run deploy` を使います。）
-内部的に `wrangler deploy` を実行し、Workerと静的アセット（`dist/client`）をまとめて
-Cloudflareにアップロードします。デプロイ後は発行されたURLで、ログイン〜記録投稿〜
+事前に `pnpm build` してから `cf deploy --prebuilt` で、Build Output（`.cloudflare/output`）を
+Cloudflare にアップロードします。デプロイ後は発行されたURLで、ログイン〜記録投稿〜
 Push通知有効化までのE2E動作確認を行うことを推奨します。
 
 ### 5. プレビュー環境
 
 本番の D1 / KV / Queue とは別リソースの Worker `shared-study-logger-preview` で確認する。
-`pnpm run deploy`（`wrangler deploy`）は本番に出すので使わない。
+`pnpm run deploy`（`cf deploy --prebuilt`）は本番に出すので使わない。
 preview は共有環境なので、後から出した PR が Worker と D1 を上書きする。
 URL は `https://shared-study-logger-preview.<subdomain>.workers.dev`。
 Queue は未接続のため Web Push は送らない。
@@ -332,7 +336,7 @@ Ready 化では preview しない。成功しても PR へはコメントしな�
 
 | リソース | 名前 | ID / binding |
 | -------- | ---- | ------------ |
-| Worker   | `shared-study-logger-preview` | `wrangler deploy --env preview` |
+| Worker   | `shared-study-logger-preview` | `cf deploy --prebuilt --mode preview` |
 | D1       | `shared-study-logger-db-preview` | `95d74ca6-3d93-4db0-8f6e-c808da94f516`（binding: `DB`） |
 | KV       | `shared-study-logger-preview-SESSIONS` | `d3ec52361c2d4305b82010fad748b50e`（binding: `SESSIONS`） |
 
