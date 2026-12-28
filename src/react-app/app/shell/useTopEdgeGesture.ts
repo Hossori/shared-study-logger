@@ -39,9 +39,11 @@ export function useTopEdgeGesture({
 }) {
   const stateRef = useRef(createIdlePullGestureState());
   const onRefreshRef = useRef(onRefresh);
-  onRefreshRef.current = onRefresh;
   const onDistanceChangeRef = useRef(onDistanceChange);
-  onDistanceChangeRef.current = onDistanceChange;
+  useEffect(() => {
+    onRefreshRef.current = onRefresh;
+    onDistanceChangeRef.current = onDistanceChange;
+  }, [onRefresh, onDistanceChange]);
 
   useEffect(() => {
     const notifyIdle = () => {
