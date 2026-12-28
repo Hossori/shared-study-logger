@@ -30,6 +30,9 @@ export default defineConfig((ctx) => {
 						SESSIONS: bindings.kv({
 							id: "d3ec52361c2d4305b82010fad748b50e",
 						}),
+						VAPID_PUBLIC_KEY: bindings.secret(),
+						VAPID_PRIVATE_KEY: bindings.secret(),
+						VAPID_ADMIN_CONTACT: bindings.secret(),
 					},
 				},
 			};
@@ -67,6 +70,9 @@ export default defineConfig((ctx) => {
 						PUSH_QUEUE: bindings.queue({
 							name: "push-notifications",
 						}),
+						VAPID_PUBLIC_KEY: bindings.secret(),
+						VAPID_PRIVATE_KEY: bindings.secret(),
+						VAPID_ADMIN_CONTACT: bindings.secret(),
 					},
 				},
 			};

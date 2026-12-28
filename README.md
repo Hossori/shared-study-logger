@@ -162,6 +162,7 @@ pnpm dev
 
 D1・KV・Queueのバインディング（`DB` / `SESSIONS` / `PUSH_QUEUE`）は `cloudflare.config.ts`
 （デプロイ）と `wrangler.jsonc`（Wrangler CLI）で設定済みのため、環境変数としての追加設定は不要です。
+`VAPID_*` 3つは `cloudflare.config.ts` で `bindings.secret()` として宣言し、値は上表のとおりローカルでは `.dev.vars`、preview／本番では `wrangler secret put` で渡します。
 
 ## ビルド・検証
 
