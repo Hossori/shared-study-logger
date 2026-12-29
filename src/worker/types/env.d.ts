@@ -8,6 +8,7 @@
  * - VAPID_PUBLIC_KEY: Web Push用VAPID公開鍵（base64url、秘匿不要）
  * - VAPID_PRIVATE_KEY: Web Push用VAPID秘密鍵（JWK形式のJSON文字列、要秘匿）
  * - VAPID_ADMIN_CONTACT: VAPID JWTのsubに使う連絡先（mailto: 形式等）
+ * - AI: Workers AI。development / test は remote 必須のためバインドしない
  */
 interface Env {
   VAPID_PUBLIC_KEY: string;
@@ -15,6 +16,8 @@ interface Env {
   VAPID_ADMIN_CONTACT: string;
   /** preview モードには無いが、本番・テスト Worker では必須 */
   PUSH_QUEUE: Queue;
+  /** development / test には無いが、本番・preview では必須 */
+  AI: Ai;
 }
 
 declare namespace Cloudflare {
@@ -23,5 +26,6 @@ declare namespace Cloudflare {
     VAPID_PRIVATE_KEY: string;
     VAPID_ADMIN_CONTACT: string;
     PUSH_QUEUE: Queue;
+    AI: Ai;
   }
 }
