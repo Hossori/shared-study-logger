@@ -672,6 +672,187 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /api/tip-prompts:
+    get:
+      operationId: getTipPrompts
+      summary: 有効な tip prompt 一覧
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+      responses:
+        "200":
+          description: 有効な prompt 一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TipPromptsResponse"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: postTipPrompt
+      summary: tip prompt 作成
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTipPromptRequest"
+      responses:
+        "201":
+          description: 作成した prompt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TipPromptResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/tip-prompts/{promptId}:
+    patch:
+      operationId: patchTipPrompt
+      summary: tip prompt 更新
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+        - $ref: "#/components/parameters/promptId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTipPromptRequest"
+      responses:
+        "200":
+          description: 更新した prompt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TipPromptResponse"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteTipPrompt
+      summary: tip prompt の無効化
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+        - $ref: "#/components/parameters/promptId"
+      responses:
+        "200":
+          description: 無効化成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/tip-prompts/{promptId}/retry:
+    post:
+      operationId: postTipPromptRetry
+      summary: tip 生成の再試行
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+        - $ref: "#/components/parameters/promptId"
+      responses:
+        "200":
+          description: 再試行を Queue に積んだ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/tips:
+    get:
+      operationId: getTips
+      summary: daily tips 一覧
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+        - name: status
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/DailyTipStatus"
+      responses:
+        "200":
+          description: tips 一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyTipsResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/tips/{tipId}/read:
+    post:
+      operationId: postTipRead
+      summary: tip を既読にする
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+        - $ref: "#/components/parameters/tipId"
+      responses:
+        "200":
+          description: 既読にした tip
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyTipResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/tips/{tipId}/save:
+    post:
+      operationId: postTipSave
+      summary: tip を保存する
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+        - $ref: "#/components/parameters/tipId"
+      responses:
+        "200":
+          description: 保存した tip
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyTipResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/tips/{tipId}/unsave:
+    post:
+      operationId: postTipUnsave
+      summary: tip の保存を解除する
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+        - $ref: "#/components/parameters/tipId"
+      responses:
+        "200":
+          description: 保存解除した tip
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyTipResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
 components:
   securitySchemes:
     session:
@@ -713,6 +894,18 @@ components:
         $ref: "#/components/schemas/ReactionStamp"
     notificationId:
       name: id
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/ResourceId"
+    promptId:
+      name: promptId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/ResourceId"
+    tipId:
+      name: tipId
       in: path
       required: true
       schema:
@@ -1347,3 +1540,141 @@ components:
       properties:
         enabled:
           type: boolean
+
+    DailyTipStatus:
+      type: string
+      enum:
+        - unread
+        - read
+        - saved
+
+    TipPrompt:
+      type: object
+      required:
+        - id
+        - title
+        - prompt
+        - enabled
+        - unreadCount
+        - lockedToday
+        - canRetry
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: "#/components/schemas/ResourceId"
+        title:
+          type: string
+        prompt:
+          type: string
+        enabled:
+          type: boolean
+        unreadCount:
+          type: integer
+          minimum: 0
+        lockedToday:
+          type: boolean
+        canRetry:
+          type: boolean
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+        updatedAt:
+          $ref: "#/components/schemas/Timestamp"
+
+    TipPromptResponse:
+      type: object
+      required:
+        - prompt
+      properties:
+        prompt:
+          $ref: "#/components/schemas/TipPrompt"
+
+    TipPromptsResponse:
+      type: object
+      required:
+        - prompts
+      properties:
+        prompts:
+          type: array
+          items:
+            $ref: "#/components/schemas/TipPrompt"
+
+    CreateTipPromptRequest:
+      type: object
+      required:
+        - title
+        - prompt
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    UpdateTipPromptRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    DailyTip:
+      type: object
+      required:
+        - id
+        - promptId
+        - title
+        - body
+        - status
+        - readAt
+        - savedAt
+        - createdAt
+      properties:
+        id:
+          $ref: "#/components/schemas/ResourceId"
+        promptId:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ResourceId"
+        title:
+          type: string
+        body:
+          type: string
+        status:
+          $ref: "#/components/schemas/DailyTipStatus"
+        readAt:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Timestamp"
+        savedAt:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Timestamp"
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+
+    DailyTipResponse:
+      type: object
+      required:
+        - tip
+      properties:
+        tip:
+          $ref: "#/components/schemas/DailyTip"
+
+    DailyTipsResponse:
+      type: object
+      required:
+        - tips
+      properties:
+        tips:
+          type: array
+          items:
+            $ref: "#/components/schemas/DailyTip"

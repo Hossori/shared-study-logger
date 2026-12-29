@@ -512,6 +512,98 @@ export type UpdateInAppNotificationRequest = zod.input<
 export type UpdateInAppNotificationRequestOutput = zod.output<
   typeof UpdateInAppNotificationRequest
 >;
+
+export const DailyTipStatus = zod.enum(["unread", "read", "saved"]);
+
+export type DailyTipStatus = zod.input<typeof DailyTipStatus>;
+export type DailyTipStatusOutput = zod.output<typeof DailyTipStatus>;
+
+export const tipPromptUnreadCountMin = 0;
+
+export const TipPrompt = zod.object({
+  id: ResourceId,
+  title: zod.string(),
+  prompt: zod.string(),
+  enabled: zod.boolean(),
+  unreadCount: zod.int().min(tipPromptUnreadCountMin),
+  lockedToday: zod.boolean(),
+  canRetry: zod.boolean(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+
+export type TipPrompt = zod.input<typeof TipPrompt>;
+export type TipPromptOutput = zod.output<typeof TipPrompt>;
+
+export const TipPromptResponse = zod.object({
+  prompt: TipPrompt,
+});
+
+export type TipPromptResponse = zod.input<typeof TipPromptResponse>;
+export type TipPromptResponseOutput = zod.output<typeof TipPromptResponse>;
+
+export const TipPromptsResponse = zod.object({
+  prompts: zod.array(TipPrompt),
+});
+
+export type TipPromptsResponse = zod.input<typeof TipPromptsResponse>;
+export type TipPromptsResponseOutput = zod.output<typeof TipPromptsResponse>;
+
+export const createTipPromptRequestTitleMax = 160;
+
+export const createTipPromptRequestPromptMax = 2000;
+
+export const CreateTipPromptRequest = zod.object({
+  title: zod.string().min(1).max(createTipPromptRequestTitleMax),
+  prompt: zod.string().min(1).max(createTipPromptRequestPromptMax),
+});
+
+export type CreateTipPromptRequest = zod.input<typeof CreateTipPromptRequest>;
+export type CreateTipPromptRequestOutput = zod.output<
+  typeof CreateTipPromptRequest
+>;
+
+export const updateTipPromptRequestTitleMax = 160;
+
+export const updateTipPromptRequestPromptMax = 2000;
+
+export const UpdateTipPromptRequest = zod.object({
+  title: zod.string().min(1).max(updateTipPromptRequestTitleMax).optional(),
+  prompt: zod.string().min(1).max(updateTipPromptRequestPromptMax).optional(),
+});
+
+export type UpdateTipPromptRequest = zod.input<typeof UpdateTipPromptRequest>;
+export type UpdateTipPromptRequestOutput = zod.output<
+  typeof UpdateTipPromptRequest
+>;
+
+export const DailyTip = zod.object({
+  id: ResourceId,
+  promptId: zod.union([ResourceId, zod.null()]),
+  title: zod.string(),
+  body: zod.string(),
+  status: DailyTipStatus,
+  readAt: zod.union([Timestamp, zod.null()]),
+  savedAt: zod.union([Timestamp, zod.null()]),
+  createdAt: Timestamp,
+});
+
+export type DailyTip = zod.input<typeof DailyTip>;
+export type DailyTipOutput = zod.output<typeof DailyTip>;
+
+export const DailyTipResponse = zod.object({
+  tip: DailyTip,
+});
+
+export type DailyTipResponse = zod.input<typeof DailyTipResponse>;
+export type DailyTipResponseOutput = zod.output<typeof DailyTipResponse>;
+
+export const DailyTipsResponse = zod.object({
+  tips: zod.array(DailyTip),
+});
+
+export type DailyTipsResponse = zod.input<typeof DailyTipsResponse>;
+export type DailyTipsResponseOutput = zod.output<typeof DailyTipsResponse>;
 /**
  * @summary ヘルス
  */
@@ -1178,3 +1270,197 @@ export const DeleteAdminNotificationHeader = zod.object({
 });
 
 export const DeleteAdminNotificationResponse = OkResponse;
+
+/**
+ * @summary 有効な tip prompt 一覧
+ */
+export const getTipPromptsHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const GetTipPromptsHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(getTipPromptsHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const GetTipPromptsResponse = TipPromptsResponse;
+
+/**
+ * @summary tip prompt 作成
+ */
+export const postTipPromptHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const PostTipPromptHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(postTipPromptHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const PostTipPromptBody = CreateTipPromptRequest;
+
+export const PostTipPromptResponse = TipPromptResponse;
+
+/**
+ * @summary tip prompt 更新
+ */
+export const PatchTipPromptParams = zod.object({
+  promptId: zod.uuid(),
+});
+
+export const patchTipPromptHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const PatchTipPromptHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(patchTipPromptHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const PatchTipPromptBody = UpdateTipPromptRequest;
+
+export const PatchTipPromptResponse = TipPromptResponse;
+
+/**
+ * @summary tip prompt の無効化
+ */
+export const DeleteTipPromptParams = zod.object({
+  promptId: zod.uuid(),
+});
+
+export const deleteTipPromptHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const DeleteTipPromptHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(deleteTipPromptHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const DeleteTipPromptResponse = OkResponse;
+
+/**
+ * @summary tip 生成の再試行
+ */
+export const PostTipPromptRetryParams = zod.object({
+  promptId: zod.uuid(),
+});
+
+export const postTipPromptRetryHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const PostTipPromptRetryHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(postTipPromptRetryHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const PostTipPromptRetryResponse = OkResponse;
+
+/**
+ * @summary daily tips 一覧
+ */
+export const GetTipsQueryParams = zod.object({
+  status: zod.enum(["unread", "read", "saved"]),
+});
+
+export const getTipsHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const GetTipsHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(getTipsHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const GetTipsResponse = DailyTipsResponse;
+
+/**
+ * @summary tip を既読にする
+ */
+export const PostTipReadParams = zod.object({
+  tipId: zod.uuid(),
+});
+
+export const postTipReadHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const PostTipReadHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(postTipReadHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const PostTipReadResponse = DailyTipResponse;
+
+/**
+ * @summary tip を保存する
+ */
+export const PostTipSaveParams = zod.object({
+  tipId: zod.uuid(),
+});
+
+export const postTipSaveHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const PostTipSaveHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(postTipSaveHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const PostTipSaveResponse = DailyTipResponse;
+
+/**
+ * @summary tip の保存を解除する
+ */
+export const PostTipUnsaveParams = zod.object({
+  tipId: zod.uuid(),
+});
+
+export const postTipUnsaveHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const PostTipUnsaveHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(postTipUnsaveHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const PostTipUnsaveResponse = DailyTipResponse;

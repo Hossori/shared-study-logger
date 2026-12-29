@@ -55,7 +55,24 @@ import {
   UserRole as UserRoleSchemaGen,
   UsersResponse as UsersResponseSchemaGen,
   VapidPublicKeyResponse as VapidPublicKeyResponseSchemaGen,
+  CreateTipPromptRequest as CreateTipPromptRequestGen,
+  DailyTip as DailyTipSchemaGen,
+  DailyTipResponse as DailyTipResponseSchemaGen,
+  DailyTipsResponse as DailyTipsResponseSchemaGen,
+  DailyTipStatus as DailyTipStatusSchemaGen,
+  GetTipsQueryParams as GetTipsQueryParamsGen,
+  TipPrompt as TipPromptSchemaGen,
+  TipPromptResponse as TipPromptResponseSchemaGen,
+  TipPromptsResponse as TipPromptsResponseSchemaGen,
+  UpdateTipPromptRequest as UpdateTipPromptRequestGen,
 } from "./generated/api.zod";
+import {
+  isGraphemeCountInRange,
+  TIPS_PROMPT_BODY_MAX_GRAPHEMES,
+  TIPS_PROMPT_BODY_MIN_GRAPHEMES,
+  TIPS_PROMPT_TITLE_MAX_GRAPHEMES,
+  TIPS_PROMPT_TITLE_MIN_GRAPHEMES,
+} from "./tips";
 
 export {
   AVATAR_KEYS,
@@ -355,3 +372,95 @@ export const UpdateInAppNotificationRequestSchema =
 export type UpdateInAppNotificationRequest = z.infer<
   typeof UpdateInAppNotificationRequestSchema
 >;
+
+// ---- Daily tips -------------------------------------------------------------
+
+export const DailyTipStatusSchema = DailyTipStatusSchemaGen;
+export type DailyTipStatus = z.infer<typeof DailyTipStatusSchema>;
+
+export const TipPromptSchema = TipPromptSchemaGen;
+export type TipPrompt = z.infer<typeof TipPromptSchema>;
+
+export const TipPromptResponseSchema = TipPromptResponseSchemaGen;
+export type TipPromptResponse = z.infer<typeof TipPromptResponseSchema>;
+
+export const TipPromptsResponseSchema = TipPromptsResponseSchemaGen;
+export type TipPromptsResponse = z.infer<typeof TipPromptsResponseSchema>;
+
+function refineTipPromptTitle(title: string, ctx: z.RefinementCtx): void {
+  if (
+    !isGraphemeCountInRange(
+      title,
+      TIPS_PROMPT_TITLE_MIN_GRAPHEMES,
+      TIPS_PROMPT_TITLE_MAX_GRAPHEMES,
+    )
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      message: "title_grapheme_length",
+      path: ["title"],
+    });
+  }
+}
+
+function refineTipPromptBody(prompt: string, ctx: z.RefinementCtx): void {
+  if (
+    !isGraphemeCountInRange(
+      prompt,
+      TIPS_PROMPT_BODY_MIN_GRAPHEMES,
+      TIPS_PROMPT_BODY_MAX_GRAPHEMES,
+    )
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      message: "prompt_grapheme_length",
+      path: ["prompt"],
+    });
+  }
+}
+
+/** POST /api/tip-prompts — 題名・本文は書記素クラスタで数える */
+export const CreateTipPromptRequestSchema = CreateTipPromptRequestGen.extend({
+  title: z.string().trim().min(1),
+  prompt: z.string().trim().min(1),
+}).superRefine((data, ctx) => {
+  refineTipPromptTitle(data.title, ctx);
+  refineTipPromptBody(data.prompt, ctx);
+});
+export type CreateTipPromptRequest = z.infer<
+  typeof CreateTipPromptRequestSchema
+>;
+
+/** PATCH /api/tip-prompts/:promptId — 少なくとも一方を送る */
+export const UpdateTipPromptRequestSchema = UpdateTipPromptRequestGen.extend({
+  title: z.string().trim().min(1).optional(),
+  prompt: z.string().trim().min(1).optional(),
+}).superRefine((data, ctx) => {
+  if (data.title === undefined && data.prompt === undefined) {
+    ctx.addIssue({
+      code: "custom",
+      message: "empty_update",
+    });
+  }
+  if (data.title !== undefined) {
+    refineTipPromptTitle(data.title, ctx);
+  }
+  if (data.prompt !== undefined) {
+    refineTipPromptBody(data.prompt, ctx);
+  }
+});
+export type UpdateTipPromptRequest = z.infer<
+  typeof UpdateTipPromptRequestSchema
+>;
+
+export const DailyTipSchema = DailyTipSchemaGen;
+export type DailyTip = z.infer<typeof DailyTipSchema>;
+
+export const DailyTipResponseSchema = DailyTipResponseSchemaGen;
+export type DailyTipResponse = z.infer<typeof DailyTipResponseSchema>;
+
+export const DailyTipsResponseSchema = DailyTipsResponseSchemaGen;
+export type DailyTipsResponse = z.infer<typeof DailyTipsResponseSchema>;
+
+export const ListTipsQuerySchema = GetTipsQueryParamsGen;
+export type ListTipsQuery = z.infer<typeof ListTipsQuerySchema>;

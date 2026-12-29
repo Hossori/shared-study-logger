@@ -7,6 +7,8 @@ import { usersRoutes } from "./routes/users";
 import { pushRoutes } from "./routes/push";
 import { notificationsRoutes } from "./routes/notifications";
 import { adminNotificationsRoutes } from "./routes/admin-notifications";
+import { tipPromptsRoutes } from "./routes/tip-prompts";
+import { tipsRoutes } from "./routes/tips";
 import {
   adminGroupsRoutes,
   adminUsersRoutes,
@@ -18,6 +20,12 @@ import { getPushSubscriptionsForUser } from "./lib/db";
 import { jsonParsed } from "./lib/httpSchema";
 import { sendPushNotification, type PushQueueMessage } from "./lib/push";
 import { SECURITY_HEADERS } from "./lib/securityHeaders";
+import {
+  isPushQueueName,
+  isTipsQueueName,
+  processDailyTipsSchedule,
+  processTipsQueueBatch,
+} from "./lib/tipsGeneration";
 
 const app = new Hono<{ Bindings: Env; Variables: AuthVariables }>();
 
@@ -41,6 +49,7 @@ app.get("/api/", (c) =>
 // /api/users/*、/api/notifications、/api/admin/* は各ルートファイル内で
 // requireAuth を個別に適用し、/api/groups 以下は丸ごと requireAuth 必須にする。
 // /api/admin/* はさらに requireAdmin（USER は 403）。
+// /api/tip-prompts と /api/tips はログイン必須。他人の ID は各ハンドラで 404。
 app.route("/api/auth", authRoutes);
 app.route("/api/users", usersRoutes);
 app.use("/api/groups/*", requireAuth);
@@ -48,6 +57,12 @@ app.route("/api/groups", groupsRoutes);
 app.route("/api/groups", recordsRoutes);
 app.route("/api/push", pushRoutes);
 app.route("/api/notifications", notificationsRoutes);
+app.use("/api/tip-prompts", requireAuth);
+app.use("/api/tip-prompts/*", requireAuth);
+app.route("/api/tip-prompts", tipPromptsRoutes);
+app.use("/api/tips", requireAuth);
+app.use("/api/tips/*", requireAuth);
+app.route("/api/tips", tipsRoutes);
 app.route("/api/admin/users", adminUsersRoutes);
 app.route("/api/admin/groups", adminGroupsRoutes);
 app.route("/api/admin/notifications", adminNotificationsRoutes);
@@ -123,7 +138,26 @@ export async function processPushQueueBatch(
 	}
 }
 
+export async function processQueueBatch(
+	batch: MessageBatch<unknown>,
+	env: Env,
+): Promise<void> {
+	if (isPushQueueName(batch.queue)) {
+		await processPushQueueBatch(batch, env);
+		return;
+	}
+	if (isTipsQueueName(batch.queue)) {
+		await processTipsQueueBatch(batch, env);
+		return;
+	}
+	console.error("Unknown queue", batch.queue);
+	for (const message of batch.messages) {
+		message.retry();
+	}
+}
+
 export default {
 	fetch: app.fetch,
-	queue: (batch, env) => processPushQueueBatch(batch, env),
+	queue: (batch, env) => processQueueBatch(batch, env),
+	scheduled: (_controller, env) => processDailyTipsSchedule(env),
 } satisfies ExportedHandler<Env>;

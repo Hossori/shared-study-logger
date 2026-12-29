@@ -16,10 +16,14 @@ export interface PushQueueMessage {
   notification: {
     title: string;
     body: string;
+    tag?: string;
     data?: {
-      groupId: string;
-      recordId: string;
+      groupId?: string;
+      recordId?: string;
       url?: string;
+      promptId?: string;
+      jstDate?: string;
+      tag?: string;
     };
   };
 }
