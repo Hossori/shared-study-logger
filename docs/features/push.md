@@ -6,14 +6,14 @@
 
 - 購読はマイページの `PushSettingsCard` からのユーザー操作（iOS は standalone 必須）
 - 1 人 1 メッセージ。410/404 なら購読行を削除
-- 購読 `endpoint` は `https:` のみ（最大 2048 文字）。制限の正本は `openapi/api.yaml`（`PushSubscription`）で、`POST /api/push/subscribe` が検証する。`DELETE` は過去登録分も解除できるよう制限しない（`PushUnsubscribeRequest`）
+- 購読 `endpoint` は `https:` かつ許可ホストのみ（最大 2048 文字）。長さと https の正本は `openapi/api.yaml`（`PushSubscription`）。許可ホストは `src/worker/lib/pushEndpoint.ts`（FCM / Mozilla / Apple / Windows Push）。他人が所有する endpoint への再登録は 409 `endpoint_taken`。`DELETE` は過去登録分も解除できるよう制限しない（`PushUnsubscribeRequest`）
 - 送信 `fetch` はリダイレクトを追わず 10 秒でタイムアウトする。3xx・タイムアウトは失敗扱いで Queue の再試行・DLQ に委ね、購読は削除しない
 - VAPID 実装は `@pushforge/builder`（Web Crypto）
 
 ## 流れ
 
 1. `Notification.requestPermission` → `pushManager.subscribe`
-2. `POST /api/push/subscribe` で endpoint をキーに upsert
+2. `POST /api/push/subscribe` で endpoint をキーに upsert（同一ユーザーの再登録のみ更新）
 3. 投稿成功時に投稿者以外を enqueue
 4. `queue()` が購読ごとに送信し `message.ack()`
 5. SW が `showNotification`。`notificationclick` で既存タブへ `postMessage`（`shared/sw-messages.ts`）し、一覧を `resetQueries`

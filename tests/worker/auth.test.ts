@@ -6,11 +6,26 @@ import {
 	requireAuth,
 	type AuthVariables,
 } from "../../src/worker/middleware/requireAuth";
+import {
+	LEGACY_PBKDF2_ITERATIONS,
+	PBKDF2_ITERATIONS,
+	hashPassword,
+} from "../../src/worker/lib/auth";
 import { loginAs, SEED, seedMinimalDb, workerFetch } from "./helpers";
 
 describe("auth routes", () => {
 	beforeEach(async () => {
 		await seedMinimalDb();
+	});
+
+	it("API responses include security headers", async () => {
+		const response = await workerFetch(new Request("http://example.com/api/"));
+		expect(response.status).toBe(200);
+		expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+		expect(response.headers.get("x-frame-options")).toBe("DENY");
+		expect(response.headers.get("content-security-policy")).toContain(
+			"frame-ancestors 'none'",
+		);
 	});
 
 	it("current client can log in and retrieve the authenticated user", async () => {
@@ -108,6 +123,39 @@ describe("auth routes", () => {
 		expect(userRes.status).toBe(403);
 		const body = (await userRes.json()) as { error: string };
 		expect(body.error).toBe("forbidden");
+	});
+
+	it("login rehashes legacy password iterations", async () => {
+		const salt = "00112233445566778899aabbccddeeff";
+		const legacyHash = await hashPassword(
+			SEED.testUser.password,
+			salt,
+			LEGACY_PBKDF2_ITERATIONS,
+		);
+		await env.DB.prepare(
+			"UPDATE users SET password_hash = ?, password_salt = ?, password_iterations = ? WHERE id = ?",
+		)
+			.bind(
+				legacyHash,
+				salt,
+				LEGACY_PBKDF2_ITERATIONS,
+				SEED.testUser.id,
+			)
+			.run();
+
+		const { response } = await loginAs(
+			workerFetch,
+			SEED.testUser.email,
+			SEED.testUser.password,
+		);
+		expect(response.status).toBe(200);
+
+		const row = await env.DB.prepare(
+			"SELECT password_iterations FROM users WHERE id = ?",
+		)
+			.bind(SEED.testUser.id)
+			.first<{ password_iterations: number }>();
+		expect(row?.password_iterations).toBe(PBKDF2_ITERATIONS);
 	});
 
 	it("login rejects bad password", async () => {
@@ -221,6 +269,59 @@ describe("auth routes", () => {
 			}),
 		);
 		expect(res.status).toBe(400);
+	});
+
+	it("password change invalidates other sessions and keeps the current device", async () => {
+		const first = await loginAs(
+			workerFetch,
+			SEED.testUser.email,
+			SEED.testUser.password,
+		);
+		const second = await loginAs(
+			workerFetch,
+			SEED.testUser.email,
+			SEED.testUser.password,
+		);
+
+		const changeRes = await workerFetch(
+			new Request("http://example.com/api/auth/password", {
+				method: "POST",
+				headers: {
+					cookie: first.cookie,
+					"content-type": "application/json",
+				},
+				body: JSON.stringify({
+					currentPassword: SEED.testUser.password,
+					newPassword: "NewPass123!",
+				}),
+			}),
+		);
+		expect(changeRes.status).toBe(200);
+		const rotatedCookie = changeRes.headers.get("set-cookie");
+		expect(rotatedCookie).toMatch(/session=/);
+
+		const oldFirstMe = await workerFetch(
+			new Request("http://example.com/api/auth/me", {
+				headers: { cookie: first.cookie },
+			}),
+		);
+		expect(oldFirstMe.status).toBe(401);
+
+		const otherDeviceMe = await workerFetch(
+			new Request("http://example.com/api/auth/me", {
+				headers: { cookie: second.cookie },
+			}),
+		);
+		expect(otherDeviceMe.status).toBe(401);
+
+		const currentMe = await workerFetch(
+			new Request("http://example.com/api/auth/me", {
+				headers: {
+					cookie: rotatedCookie?.split(";")[0] ?? "",
+				},
+			}),
+		);
+		expect(currentMe.status).toBe(200);
 	});
 
 	it("logout clears session", async () => {

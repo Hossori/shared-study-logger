@@ -7,12 +7,13 @@ import tseslint from "typescript-eslint";
 export default tseslint.config(
 	{
 		ignores: [
+			".cloudflare",
 			"dist",
 			"playwright-report",
 			"test-results",
 			"coverage",
 			"blob-report",
-			// wrangler types 生成物（内部の eslint-disable が unused 警告になる）
+			// cf workers types 生成物（内部の eslint-disable が unused 警告になる）
 			"worker-configuration.d.ts",
 		],
 	},

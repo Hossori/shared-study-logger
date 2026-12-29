@@ -7,26 +7,29 @@
  * グループメンバーシップ・学習記録（2つ目のグループに61件: 偶数indexはテストユーザー投稿、
  * 奇数indexは管理者投稿 → test=30 / admin=31）を投入する。
  *
- * パスワードはWeb CryptoのPBKDF2（SHA-256, 100,000 iterations, 32byte導出）で
+ * パスワードはWeb CryptoのPBKDF2（SHA-256, 600,000 iterations, 32byte導出）で
  * ハッシュ化する。これは `src/worker/lib/auth.ts`（backend-auth）で実装される
  * ログイン検証ロジックと同一アルゴリズムを使う想定。
  *
  * 使い方:
  *   node scripts/seed-users.mjs            # ローカルD1(--local)に投入（重複は無視）
  *   node scripts/seed-users.mjs --reset    # ローカルD1を削除してからマイグレーション→投入
- *   node scripts/seed-users.mjs --remote   # 本番D1(--remote)に投入
+ *   ALLOW_REMOTE_SEED=1 node scripts/seed-users.mjs --remote   # 本番D1(--remote)に投入
  *
  * 生成したSQLは `scripts/.seed-output.sql` にも書き出すので、
- * `wrangler d1 execute` が使えない環境では手動実行することもできる。
+ * `cf d1 raw` が使えない環境では手動実行することもできる。
  */
 import { webcrypto } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
-const DB_NAME = "shared-study-logger-db";
-const PBKDF2_ITERATIONS = 100_000;
+/** 本番・ローカル D1 の UUID（`cloudflare.config.ts` の DB バインドと一致） */
+const PROD_D1_ID = "de455ad0-4b51-491f-aaab-92e456e0ed37";
+const PBKDF2_ITERATIONS = 600_000;
+/** Vite plugin v2 / `vite dev` が使うローカル永続化ディレクトリ（`cf` の既定） */
+const LOCAL_PERSIST_TO = ".cloudflare/state";
 
 /** @type {{ id: string, email: string, password: string, displayName: string, role: "ADMIN" | "USER" }[]} */
 const SAMPLE_USERS = [
@@ -161,7 +164,7 @@ async function buildSeedSql() {
     SAMPLE_USERS.map(async (user) => {
       const salt = generateSaltHex();
       const passwordHash = await hashPassword(user.password, salt);
-      return `INSERT OR IGNORE INTO users (id, email, password_hash, password_salt, display_name, role, created_at) VALUES ('${user.id}', '${sqlEscape(user.email)}', '${passwordHash}', '${salt}', '${sqlEscape(user.displayName)}', '${user.role}', '${now}');`;
+      return `INSERT OR IGNORE INTO users (id, email, password_hash, password_salt, password_iterations, display_name, role, created_at) VALUES ('${user.id}', '${sqlEscape(user.email)}', '${passwordHash}', '${salt}', ${PBKDF2_ITERATIONS}, '${sqlEscape(user.displayName)}', '${user.role}', '${now}');`;
     }),
   );
 
@@ -193,19 +196,31 @@ async function buildSeedSql() {
   };
 }
 
-function runWrangler(wranglerBin, projectRoot, args) {
-  execFileSync(process.execPath, [wranglerBin, ...args], {
+function cfBinPath(projectRoot) {
+  return path.join(projectRoot, "node_modules", "cf", "bin", "cf");
+}
+
+function runCf(projectRoot, args) {
+  execFileSync(cfBinPath(projectRoot), args, {
     stdio: "inherit",
     cwd: projectRoot,
   });
 }
 
 function resetLocalDb(projectRoot) {
-  const d1StatePath = path.join(projectRoot, ".wrangler", "state", "v3", "d1");
-  if (existsSync(d1StatePath)) {
+  const d1StatePaths = [
+    path.join(projectRoot, LOCAL_PERSIST_TO, "v3", "d1"),
+    path.join(projectRoot, ".wrangler", "state", "v3", "d1"),
+  ];
+  let removed = false;
+  for (const d1StatePath of d1StatePaths) {
+    if (!existsSync(d1StatePath)) {
+      continue;
+    }
     try {
       rmSync(d1StatePath, { recursive: true, force: true });
       console.log(`# ローカルD1をリセットしました: ${d1StatePath}`);
+      removed = true;
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       const wrapped = new Error(
@@ -216,7 +231,8 @@ function resetLocalDb(projectRoot) {
       wrapped.cause = error;
       throw wrapped;
     }
-  } else {
+  }
+  if (!removed) {
     console.log("# ローカルD1は未作成のためリセットはスキップしました。");
   }
 }
@@ -233,17 +249,18 @@ function main() {
     return;
   }
 
+  if (remote && process.env.ALLOW_REMOTE_SEED !== "1") {
+    console.error(
+      "❌ --remote は ALLOW_REMOTE_SEED=1 のときだけ実行できます。本番投入後はサンプルパスワードを必ず変更してください。",
+    );
+    process.exitCode = 1;
+    return;
+  }
+
   return buildSeedSql().then(({ sql, users, groupIds }) => {
     const projectRoot = path.join(
       path.dirname(fileURLToPath(import.meta.url)),
       "..",
-    );
-    const wranglerBin = path.join(
-      projectRoot,
-      "node_modules",
-      "wrangler",
-      "bin",
-      "wrangler.js",
     );
     const outputPath = path.join(
       path.dirname(fileURLToPath(import.meta.url)),
@@ -282,50 +299,54 @@ function main() {
 
     if (skipExecute) {
       console.log(
-        "\n--sql-only が指定されたため wrangler d1 execute の自動実行はスキップしました。",
+        "\n--sql-only が指定されたため cf d1 raw の自動実行はスキップしました。",
       );
       console.log(
-        `手動で実行する場合: npx wrangler d1 execute ${DB_NAME} ${remote ? "--remote" : "--local"} --file=${outputPath} --yes`,
+        `手動で実行する場合: pnpm exec cf d1 raw ${PROD_D1_ID} ${remote ? "" : "--local "}--sql "$(cat ${outputPath})"`,
       );
       return;
     }
 
-    const target = remote ? "--remote" : "--local";
+    const databaseId = PROD_D1_ID;
+    const sqlFromFile = readFileSync(outputPath, "utf8");
+    const localArgs = remote ? [] : ["--local", "--persist-to", LOCAL_PERSIST_TO];
     try {
       if (reset) {
         resetLocalDb(projectRoot);
         console.log(
-          `\n# wrangler d1 migrations apply ${DB_NAME} --local を実行します...`,
+          `\n# cf d1 migrations apply ${PROD_D1_ID} --local --persist-to ${LOCAL_PERSIST_TO} を実行します...`,
         );
-        runWrangler(wranglerBin, projectRoot, [
+        runCf(projectRoot, [
           "d1",
           "migrations",
           "apply",
-          DB_NAME,
+          PROD_D1_ID,
           "--local",
+          "--persist-to",
+          LOCAL_PERSIST_TO,
         ]);
       }
 
       console.log(
-        `\n# wrangler d1 execute ${DB_NAME} ${target} --file=${outputPath} --yes を実行します...`,
+        `\n# cf d1 raw ${databaseId} ${remote ? "(remote)" : "--local"} --sql <seed> を実行します...`,
       );
-      runWrangler(wranglerBin, projectRoot, [
+      runCf(projectRoot, [
         "d1",
-        "execute",
-        DB_NAME,
-        target,
-        `--file=${outputPath}`,
-        "--yes",
+        "raw",
+        databaseId,
+        ...localArgs,
+        "--sql",
+        sqlFromFile,
       ]);
       console.log("\n✅ シード投入が完了しました。");
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.error(
-        "\n⚠️ シード投入の自動実行に失敗しました（ローカルD1の削除失敗・ファイルロック、マイグレーション/execute の失敗、未ログインなどが考えられます）。",
+        "\n⚠️ シード投入の自動実行に失敗しました（ローカルD1の削除失敗・ファイルロック、マイグレーション/raw の失敗、未ログインなどが考えられます）。",
       );
       console.error(`原因: ${message}`);
       console.error(
-        `手動で実行する場合: npx wrangler d1 execute ${DB_NAME} ${target} --file=${outputPath} --yes`,
+        `手動で実行する場合: pnpm exec cf d1 raw ${databaseId} ${remote ? "" : "--local "}--sql "$(cat ${outputPath})"`,
       );
       process.exitCode = 1;
     }

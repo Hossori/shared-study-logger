@@ -1,27 +1,19 @@
 /**
- * `CLOUDFLARE_ENV=preview` を付けて `pnpm build` し、終了後にその変数を消す。
- * 変数はこのプロセスだけにあり、親のシェルには残らない。
+ * preview 用ビルド: Vite の `--mode preview` で `cloudflare.config.ts` の preview を選ぶ。
  */
 import { spawn } from "node:child_process";
 
-process.env.CLOUDFLARE_ENV = "preview";
-
-const child = spawn("pnpm build", {
-  env: process.env,
-  stdio: "inherit",
-  shell: true,
+const child = spawn("tsc -b && vite build --mode preview", {
+	env: process.env,
+	stdio: "inherit",
+	shell: true,
 });
 
-function finish(code) {
-  delete process.env.CLOUDFLARE_ENV;
-  process.exit(code);
-}
-
 child.on("exit", (code, signal) => {
-  finish(signal ? 1 : (code ?? 1));
+	process.exit(signal ? 1 : (code ?? 1));
 });
 
 child.on("error", (error) => {
-  console.error(error);
-  finish(1);
+	console.error(error);
+	process.exit(1);
 });

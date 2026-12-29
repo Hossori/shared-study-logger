@@ -25,4 +25,11 @@ describe("auth password helpers", () => {
 		expect(await verifyPassword("ChangeMe123!", salt, hash)).toBe(true);
 		expect(await verifyPassword("wrong", salt, hash)).toBe(false);
 	});
+
+	it("verifyPassword can check a legacy iteration count", async () => {
+		const salt = generateSaltHex();
+		const hash = await hashPassword("ChangeMe123!", salt, 100_000);
+		expect(await verifyPassword("ChangeMe123!", salt, hash, 100_000)).toBe(true);
+		expect(await verifyPassword("ChangeMe123!", salt, hash)).toBe(false);
+	});
 });

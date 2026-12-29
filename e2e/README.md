@@ -5,7 +5,7 @@
 ## 前提
 
 ```bash
-pnpm exec wrangler d1 migrations apply shared-study-logger-db --local
+pnpm exec cf d1 migrations apply de455ad0-4b51-491f-aaab-92e456e0ed37 --local
 pnpm seed
 # .dev.vars に VAPID_* があること（README 参照）
 pnpm playwright:install

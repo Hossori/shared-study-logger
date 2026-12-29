@@ -1,0 +1,16 @@
+# GitHub は既定ブランチ（このリポジトリでは develop）のこのファイルを読む。
+# version updates と security updates の PR 先は develop。
+# main へは develop からの PR だけを入れる。詳細は docs/testing.md。
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    target-branch: develop
+    open-pull-requests-limit: 10
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    target-branch: develop

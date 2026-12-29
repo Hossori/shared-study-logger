@@ -7,7 +7,7 @@ import {
 	CLIENT_API_VERSION,
 	CLIENT_API_VERSION_HEADER,
 } from "@shared/client-api-version";
-import { hashPassword } from "../../src/worker/lib/auth";
+import { hashPassword, PBKDF2_ITERATIONS } from "../../src/worker/lib/auth";
 
 export const SEED = {
 	admin: {
@@ -47,7 +47,7 @@ export function workerFetch(
 	input: RequestInfo | URL,
 	init?: RequestInit,
 ): Promise<Response> {
-	return exports.default.fetch(withCurrentClientApiVersion(input, init));
+	return exports.default!.fetch(withCurrentClientApiVersion(input, init));
 }
 
 export async function seedMinimalDb(): Promise<void> {
@@ -57,26 +57,28 @@ export async function seedMinimalDb(): Promise<void> {
 
 	await env.DB.batch([
 		env.DB.prepare(
-			`INSERT OR REPLACE INTO users (id, email, password_hash, password_salt, display_name, bio, avatar_key, role, created_at)
-       VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?)`,
+			`INSERT OR REPLACE INTO users (id, email, password_hash, password_salt, password_iterations, display_name, bio, avatar_key, role, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`,
 		).bind(
 			SEED.admin.id,
 			SEED.admin.email,
 			adminHash,
 			FIXED_SALT,
+			PBKDF2_ITERATIONS,
 			SEED.admin.displayName,
 			SEED.admin.role,
 			now,
 		),
 		// role 列を省略し、DEFAULT 'USER' を検証する
 		env.DB.prepare(
-			`INSERT OR REPLACE INTO users (id, email, password_hash, password_salt, display_name, bio, avatar_key, created_at)
-       VALUES (?, ?, ?, ?, ?, NULL, NULL, ?)`,
+			`INSERT OR REPLACE INTO users (id, email, password_hash, password_salt, password_iterations, display_name, bio, avatar_key, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?)`,
 		).bind(
 			SEED.testUser.id,
 			SEED.testUser.email,
 			testHash,
 			FIXED_SALT,
+			PBKDF2_ITERATIONS,
 			SEED.testUser.displayName,
 			now,
 		),

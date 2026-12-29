@@ -10,7 +10,7 @@
 | GET | `/api/auth/me` | 必要 | ログイン中ユーザー情報取得（`bio` / `avatarKey` / `role` / `timeInputMode` 含む） |
 | PATCH | `/api/auth/me` | 必要 | プロフィール更新（`displayName` / `bio` / `avatarKey`） |
 | PATCH | `/api/auth/preferences` | 必要 | ユーザー設定更新（`timeInputMode`: `default` \| `analogClock`） |
-| POST | `/api/auth/password` | 必要 | パスワード変更（現在のパスワード検証 + PBKDF2再ハッシュ） |
+| POST | `/api/auth/password` | 必要 | パスワード変更（現在のパスワード検証 + PBKDF2再ハッシュ。成功時は他セッションを失効し、操作中端末へ新しい Cookie を発行） |
 | GET | `/api/users/:userId` | 必要 | 公開プロフィール取得（`displayName` / `bio` / `avatarKey`。email なし） |
 | GET | `/api/groups` | 必要 | 自分が所属するグループ一覧 |
 | GET | `/api/groups/:groupId/members` | 必要+所属チェック | 所属メンバーの公開情報（`id` / `displayName` / `avatarKey` のみ） |
@@ -22,7 +22,7 @@
 | DELETE | `/api/groups/:groupId/records/:recordId/reactions/:stamp` | 必要+所属チェック | 自分のスタンプ取消（該当行が無ければ 404） |
 | GET | `/api/groups/:groupId/records/:recordId/reactions` | 必要+所属チェック | スタンプごとのユーザー一覧（`created_at, id` 昇順） |
 | GET | `/api/push/vapid-public-key` | 不要 | Push購読用のVAPID公開鍵取得 |
-| POST | `/api/push/subscribe` | 必要 | Push購読情報の登録（upsert）。`endpoint` は https のみ |
+| POST | `/api/push/subscribe` | 必要 | Push購読情報の登録（upsert）。`endpoint` は許可した Push Service の https のみ。他人所有の endpoint は 409 `endpoint_taken` |
 | DELETE | `/api/push/subscribe` | 必要 | Push購読の解除 |
 | GET | `/api/notifications` | 必要 | 有効なアプリ内通知一覧（全ユーザー。本文の `[label](https://...)` はクライアントでリンク化） |
 | GET | `/api/admin/users` | 必要+ADMIN | 全ユーザー一覧（email 含む） |

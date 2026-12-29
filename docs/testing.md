@@ -7,7 +7,7 @@ Vitest を主戦場、Playwright は薄いスモーク（≤7本）。地図は 
 | 層 | ツール | 配置 | コマンド |
 | -- | ------ | ---- | -------- |
 | unit | Vitest (Node) | `tests/unit/**` | `pnpm test` |
-| worker | `@cloudflare/vitest-pool-workers` | `tests/worker/**` | `pnpm test:worker` |
+| worker | `@cloudflare/vitest-plugin` | `tests/worker/**` | `pnpm test:worker` |
 | e2e | Playwright | `e2e/**` | `pnpm test:e2e`（スモーク ≤7） |
 
 ```bash
@@ -39,7 +39,7 @@ Push 実送信・購読 UI・PWA / Service Worker / iOS 実機は [manual-checkl
 
 ## Workers
 
-- 設定: `wrangler.test.jsonc`（assets 無し）+ `vitest.worker.config.ts`
+- 設定: `cloudflare.config.ts`（`test` モード）+ `vitest.worker.config.ts`（`config: true`）
 - マイグレーション: `readD1Migrations` → binding `TEST_MIGRATIONS` → `tests/worker/apply-migrations.ts` で `applyD1Migrations`
 - ランタイム: `import { env, exports } from "cloudflare:workers"`。`applyD1Migrations` は `cloudflare:test`
 - Queue は `env.PUSH_QUEUE.send` の呼び出し確認（mock）
@@ -58,7 +58,7 @@ Push 実送信・購読 UI・PWA / Service Worker / iOS 実機は [manual-checkl
 
 - 時刻・乱数が必要なアサーションは固定値にする
 - worker の DB 書き込みはテスト間で隔離する
-- CI は ubuntu。Windows で `wrangler d1` が失敗する場合は WSL または CI を正とする
+- CI は ubuntu。Windows で `cf d1` が失敗する場合は WSL または CI を正とする
 - 同じディレクトリに、拡張子を除いた名前の綴りが大文字小文字だけ違うファイルを置かない。Windows では同じモジュール名になるためエラーとなるが、Linux の `tsc` は通るという不整合が起きるため。左記は `pnpm run check:path-casing` で落とす
 
 ## 変更時
@@ -83,6 +83,12 @@ Push 実送信・購読 UI・PWA / Service Worker / iOS 実機は [manual-checkl
 | `pnpm run check:path-casing` | 同一ディレクトリで、拡張子を除いた名前が大文字小文字だけ違うファイル |
 | `pnpm openapi:check` | Orval 再生成で `shared/generated/api.zod.ts` が変わらないこと。`info.version` とヘッダ pattern がクライアント API 版と一致すること（失敗時は `pnpm openapi:generate`） |
 | `pnpm run typecheck` | `tsc -b` |
+
+CI の Quality job は上記に加え `pnpm audit --prod --audit-level high` を実行する。本番依存に high 以上の既知脆弱性がある場合は失敗する。
+
+`develop` への変更は PR 経由とし、`Quality` / `Unit tests` / `Worker tests` / `E2E smoke` の成功を必須にする。`Deploy preview` と `Release production` は条件付きのため必須にしない。ruleset の bypass は付けない。
+
+Dependabot の version updates と security updates は、既定ブランチの `develop` を対象にする。`.github/dependabot.yml` は既定ブランチから読まれる。`main` へは `develop` からの PR だけを入れる。
 
 - 画面契約（UI・アクセシブルネーム・ルーティング・記録 CRUD）に触れる変更では `pnpm test:e2e` を含める
 - API / Worker 契約の変更では `pnpm test:worker` を含める
