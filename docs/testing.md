@@ -1,6 +1,6 @@
 # テスト
 
-Vitest を主戦場、Playwright は薄いスモーク（≤7本）。地図は [architecture.md](architecture.md)。Zod フォーマットは [zod-schemas](../.agents/skills/zod-schemas/SKILL.md)。手動確認は [manual-checklist.md](manual-checklist.md)。
+Vitest を主戦場、Playwright は薄いスモーク（≤8本）。地図は [architecture.md](architecture.md)。Zod フォーマットは [zod-schemas](../.agents/skills/zod-schemas/SKILL.md)。手動確認は [manual-checklist.md](manual-checklist.md)。
 
 ## 層
 
@@ -8,7 +8,7 @@ Vitest を主戦場、Playwright は薄いスモーク（≤7本）。地図は 
 | -- | ------ | ---- | -------- |
 | unit | Vitest (Node) | `tests/unit/**` | `pnpm test` |
 | worker | `@cloudflare/vitest-plugin` | `tests/worker/**` | `pnpm test:worker` |
-| e2e | Playwright | `e2e/**` | `pnpm test:e2e`（スモーク ≤7） |
+| e2e | Playwright | `e2e/**` | `pnpm test:e2e`（スモーク ≤8） |
 
 ```bash
 pnpm test
@@ -27,11 +27,11 @@ pnpm run openapi:check
 
 ## 自動化する範囲
 
-- unit: 純関数・スキーマ・カーソル・日時変換・認証ハッシュ
-- worker: login / logout / me、記録 CRUD、非所属 403、Queue `send` の mock
-- e2e: Cookie セッション前提のログイン、グループ、記録 CRUD、logout、未認証リダイレクト
+- unit: 純関数・スキーマ・カーソル・日時変換・認証ハッシュ。daily tips は JST 日付、書記素（URL 除外）、URL 抽出、重複正規化、生成 JSON の欠け・重複・上限超過
+- worker: login / logout / me、記録 CRUD、非所属 403、Queue `send` の mock。daily tips は認証、他人 404、上限 3、無効化時の削除範囲、既読・保存・保存解除、再試行 enqueue、ロック、部分保存、Cron が Queue に積むこと。AI と Queue は mock
+- e2e: Cookie セッション前提のログイン、グループ、記録 CRUD、logout、未認証リダイレクト。ログイン後 `/tips` の空状態と prompt フォーム。送信して実 AI は呼ばない
 
-Push 実送信・購読 UI・PWA / Service Worker / iOS 実機は [manual-checklist.md](manual-checklist.md)。
+`development` と e2e は Workers AI をバインドしないので、CI e2e は Cloudflare トークン不要。Push 実送信・購読 UI・PWA / Service Worker / iOS 実機・tips の実推論は [manual-checklist.md](manual-checklist.md)。
 
 ## seed / Cookie
 
@@ -42,7 +42,7 @@ Push 実送信・購読 UI・PWA / Service Worker / iOS 実機は [manual-checkl
 - 設定: `cloudflare.config.ts`（`test` モード）+ `vitest.worker.config.ts`（`config: true`）
 - マイグレーション: `readD1Migrations` → binding `TEST_MIGRATIONS` → `tests/worker/apply-migrations.ts` で `applyD1Migrations`
 - ランタイム: `import { env, exports } from "cloudflare:workers"`。`applyD1Migrations` は `cloudflare:test`
-- Queue は `env.PUSH_QUEUE.send` の呼び出し確認（mock）
+- Queue は `env.PUSH_QUEUE.send` と `env.TIPS_QUEUE.send` の呼び出し確認（mock）。Workers AI は mock。`test` モードは AI をバインドしない
 
 実行の短記は [tests/worker/README.md](../tests/worker/README.md)。
 

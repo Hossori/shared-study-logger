@@ -25,6 +25,15 @@
 | POST | `/api/push/subscribe` | 必要 | Push購読情報の登録（upsert）。`endpoint` は許可した Push Service の https のみ。他人所有の endpoint は 409 `endpoint_taken` |
 | DELETE | `/api/push/subscribe` | 必要 | Push購読の解除 |
 | GET | `/api/notifications` | 必要 | 有効なアプリ内通知一覧（全ユーザー。本文の `[label](https://...)` はクライアントでリンク化） |
+| GET | `/api/tip-prompts` | 必要 | 有効な tip prompt 一覧（`unreadCount` / `lockedToday` / `canRetry` を含む） |
+| POST | `/api/tip-prompts` | 必要 | tip prompt 作成。生成は Queue。有効件数上限は 409 `prompt_limit_reached` |
+| PATCH | `/api/tip-prompts/:promptId` | 必要 | 自分の有効 prompt の題名・本文更新。他人・無効は 404 |
+| DELETE | `/api/tip-prompts/:promptId` | 必要 | 無効化。未読と期限内既読を削除し、保存済みは残す |
+| POST | `/api/tip-prompts/:promptId/retry` | 必要 | 生成の再試行を Queue に積む。不可なら 409 `not_retryable` |
+| GET | `/api/tips` | 必要 | 自分の tips 一覧。必須クエリ `status=unread\|read\|saved`（`read` がアーカイブ） |
+| POST | `/api/tips/:tipId/read` | 必要 | 未読を既読にする。状態不正は 409 `invalid_status` |
+| POST | `/api/tips/:tipId/save` | 必要 | 未読または既読を保存する。既に保存済みなら 409 `invalid_status` |
+| POST | `/api/tips/:tipId/unsave` | 必要 | 保存を解除して既読に戻す。期限は解除時刻から 7 日 |
 | GET | `/api/admin/users` | 必要+ADMIN | 全ユーザー一覧（email 含む） |
 | POST | `/api/admin/users` | 必要+ADMIN | ユーザー作成（`{ email, password, displayName }`。role は USER 固定） |
 | GET | `/api/admin/groups` | 必要+ADMIN | 全グループ一覧（所属不問。各グループに `members` を含む） |
@@ -38,7 +47,7 @@
 
 ## requireAuth の適用箇所
 
-認証必須の適用箇所: `src/worker/index.ts` で `/api/groups/*` 全体に `requireAuth` を一括適用し、
+認証必須の適用箇所: `src/worker/index.ts` で `/api/groups/*` 全体と `/api/tip-prompts`・`/api/tip-prompts/*`・`/api/tips`・`/api/tips/*` に `requireAuth` を一括適用し、
 `/api/auth/logout`・`/me`・`PATCH /me`・`PATCH /preferences`・`POST /password`、`/api/users/:userId`、
 `/api/push/subscribe`、`/api/notifications`、`/api/admin/users`、`/api/admin/groups`、
 `/api/admin/notifications` は各ルートファイル内で
@@ -51,6 +60,10 @@
 新しいエンドポイントを追加する際はどちらの方式にするか `index.ts` を確認すること。
 
 成功ボディは `shared/schemas.ts` のレスポンススキーマと一致する。`createdAt` / `updatedAt` / `studyDatetime` は ISO 8601（`toISOString()`）。成功 JSON の検証方針は [design-decisions.md](design-decisions.md) の Orval 節を参照。
+
+## Daily tips API
+
+生成専用の公開 API は無い。作成・再試行は Queue に積むところまで。他人の ID は 404。prompt 題名・本文の OAS `maxLength` はコードポイント上限。書記素上限（題名 40、本文 500）は `shared/schemas.ts` の overlay。文字数・重複・生成の契約は [features/tips.md](features/tips.md)。
 
 ## クライアントAPI版
 

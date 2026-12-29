@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CreateTipPromptFormSchema,
   UpdateTipPromptFormSchema,
-} from "../../src/react-app/features/tips/tipPromptForm";
+} from "../../src/react-app/features/tips/tipPromptFormSchema";
 
 describe("CreateTipPromptFormSchema", () => {
   it("trims and accepts grapheme-limited title and prompt", () => {

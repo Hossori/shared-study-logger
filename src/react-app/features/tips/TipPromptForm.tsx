@@ -21,7 +21,7 @@ import {
 import {
   CreateTipPromptFormSchema,
   UpdateTipPromptFormSchema,
-} from "./tipPromptForm";
+} from "./tipPromptFormSchema";
 
 interface TipPromptFormProps {
   idPrefix: string;

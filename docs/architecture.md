@@ -5,12 +5,14 @@
 ```
 ブラウザ(React SPA + Service Worker)
   ├─→ Static Assets (dist/client、SPAフォールバック)
-  └─→ Hono API ──→ D1 (users/groups/group_members/study_records/record_reactions/push_subscriptions/app_notifications)
+  └─→ Hono API ──→ D1 (users/groups/group_members/study_records/record_reactions/push_subscriptions/app_notifications/tip_prompts/daily_tips/tip_generation_locks)
                 ├─→ KV (SESSIONS)
-                └─→ Queue(PUSH_QUEUE) ─→ queue() ─→ Web Push (VAPID)
+                ├─→ Queue(PUSH_QUEUE) ─→ queue() ─→ Web Push (VAPID)
+                ├─→ Queue(TIPS_QUEUE) ─→ queue() ─→ Workers AI ─→ daily_tips
+                └─→ Cron scheduled() ─→ 期限切れ既読削除 + TIPS_QUEUE
 ```
 
-同一オリジンの Cookie 認証。Push は Queue 経由で非同期。HTTP の形は `openapi/api.yaml`、Zod の使い分け（UX / リクエスト / レスポンス）は [design-decisions.md](design-decisions.md) の Orval 節を参照。
+同一オリジンの Cookie 認証。Push と daily tips 生成は Queue 経由で非同期。HTTP と Cron は Workers AI を直接呼ばない。`development` は AI をバインドしない。詳細は [features/tips.md](features/tips.md) と [README.md](../README.md)。HTTP の形は `openapi/api.yaml`、Zod の使い分け（UX / リクエスト / レスポンス）は [design-decisions.md](design-decisions.md) の Orval 節を参照。
 
 作業対象の機能ドキュメントだけ読む。
 
@@ -20,7 +22,7 @@
 src/worker/       # Hono: index.ts, routes/, lib/, middleware/
 src/react-app/    # app/, pages/, features/, stores/, components/, hooks/, lib/
 openapi/          # api.yaml（HTTP 契約の正本）
-shared/           # schemas.ts（ファサード）, generated/（Orval 出力）, avatars.ts
+shared/           # schemas.ts（ファサード）, generated/（Orval 出力）, avatars.ts, tips.ts, grapheme.ts
 migrations/
 public/           # sw.ts, manifest, icons/, avatars/
 ```
@@ -32,7 +34,8 @@ public/           # sw.ts, manifest, icons/, avatars/
 | 認証・セッション | Cookie(`session`)。マイページでプロフィール / パスワード / Push 設定 | [features/auth.md](features/auth.md) |
 | グループ | 所属グループの記録のみ閲覧。作成・所属は管理者画面 | [features/groups.md](features/groups.md) |
 | 学習記録 | 投稿・編集・削除、カーソルページネーション、スタンプ | [features/records.md](features/records.md) |
-| Push 通知 | 投稿時に他メンバーへ Web Push（VAPID） | [features/push.md](features/push.md) |
+| Daily tips | 本人向け prompt と日次 tips。生成は Queue と Workers AI | [features/tips.md](features/tips.md) |
+| Push 通知 | 投稿時に他メンバーへ Web Push（VAPID）。tips 生成成功時は本人へ | [features/push.md](features/push.md) |
 | PWA | ホーム画面追加、SW、Push 受信 | [features/pwa.md](features/pwa.md) |
 | 状態管理 | Zustand（クライアント）+ TanStack Query（サーバー） | [features/state-management.md](features/state-management.md) |
 | ルーティング | react-router data router、認証ガード | [features/routing.md](features/routing.md) |
