@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { NOTIFICATION_CLICK_MESSAGE_TYPE } from "@shared/sw-messages";
 import { recordsQueryKeys } from "@/features/records";
+import { tipsQueryKeys } from "@/features/tips";
 
 export default function NotificationClickRefresh() {
   const queryClient = useQueryClient();
@@ -17,6 +18,7 @@ export default function NotificationClickRefresh() {
     const onMessage = (event: MessageEvent) => {
       if (event.data?.type !== NOTIFICATION_CLICK_MESSAGE_TYPE) return;
       void queryClient.resetQueries({ queryKey: recordsQueryKeys.all });
+      void queryClient.invalidateQueries({ queryKey: tipsQueryKeys.all });
     };
 
     navigator.serviceWorker.addEventListener("message", onMessage);

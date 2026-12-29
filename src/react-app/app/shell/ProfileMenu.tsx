@@ -94,6 +94,9 @@ export default function ProfileMenu({ user }: ProfileMenuProps) {
           <DropdownMenuItem render={<Link to={`/users/${user.id}`} />}>
             マイページ
           </DropdownMenuItem>
+          <DropdownMenuItem render={<Link to="/tips" />}>
+            今日の tips
+          </DropdownMenuItem>
           <DropdownMenuItem render={<Link to="/settings" />}>
             設定
           </DropdownMenuItem>

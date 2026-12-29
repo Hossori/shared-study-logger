@@ -22,6 +22,56 @@ export interface NormalizedPushPayload {
   data?: Record<string, unknown>;
 }
 
+/** 学習記録通知など、`data.url` が無いときの遷移先。 */
+export const DEFAULT_NOTIFICATION_CLICK_PATH = "/";
+
+/**
+ * 通知の `data.url` を同一オリジンの path に解決する。
+ * 相対 path と同一オリジン絶対 URL だけを許し、それ以外は `/` に落とす。
+ */
+export function resolveNotificationClickPath(
+  data: unknown,
+  origin: string,
+): string {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    return DEFAULT_NOTIFICATION_CLICK_PATH;
+  }
+
+  const rawUrl = (data as { url?: unknown }).url;
+  if (typeof rawUrl !== "string") {
+    return DEFAULT_NOTIFICATION_CLICK_PATH;
+  }
+
+  const trimmed = rawUrl.trim();
+  if (trimmed.length === 0) {
+    return DEFAULT_NOTIFICATION_CLICK_PATH;
+  }
+
+  const isPath = trimmed.startsWith("/") && !trimmed.startsWith("//");
+  const isAbsoluteHttp = /^https?:\/\//i.test(trimmed);
+  if (!isPath && !isAbsoluteHttp) {
+    return DEFAULT_NOTIFICATION_CLICK_PATH;
+  }
+
+  try {
+    const resolved = new URL(trimmed, origin);
+    if (resolved.origin !== origin) {
+      return DEFAULT_NOTIFICATION_CLICK_PATH;
+    }
+    if (resolved.protocol !== "http:" && resolved.protocol !== "https:") {
+      return DEFAULT_NOTIFICATION_CLICK_PATH;
+    }
+
+    const path = `${resolved.pathname}${resolved.search}${resolved.hash}`;
+    if (!path.startsWith("/") || path.startsWith("//")) {
+      return DEFAULT_NOTIFICATION_CLICK_PATH;
+    }
+    return path;
+  } catch {
+    return DEFAULT_NOTIFICATION_CLICK_PATH;
+  }
+}
+
 /** Push イベントの JSON ペイロードを通知表示用に正規化する。 */
 export function normalizePushPayload(
   raw: unknown,

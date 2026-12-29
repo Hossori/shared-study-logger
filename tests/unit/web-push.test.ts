@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { normalizePushPayload } from "@shared/web-push";
+import {
+  DEFAULT_NOTIFICATION_CLICK_PATH,
+  normalizePushPayload,
+  resolveNotificationClickPath,
+} from "@shared/web-push";
 
 describe("normalizePushPayload", () => {
   const defaultTitle = "学習記録シェア";
@@ -42,5 +46,43 @@ describe("normalizePushPayload", () => {
         defaultTitle,
       ),
     ).toEqual({ title: "t" });
+  });
+});
+
+describe("resolveNotificationClickPath", () => {
+  const origin = "https://study.example";
+
+  it("defaults study notifications without data.url to /", () => {
+    expect(resolveNotificationClickPath(undefined, origin)).toBe(
+      DEFAULT_NOTIFICATION_CLICK_PATH,
+    );
+    expect(
+      resolveNotificationClickPath({ recordId: "rec-1" }, origin),
+    ).toBe("/");
+  });
+
+  it("accepts a same-origin path and same-origin absolute URL", () => {
+    expect(resolveNotificationClickPath({ url: "/tips" }, origin)).toBe(
+      "/tips",
+    );
+    expect(
+      resolveNotificationClickPath(
+        { url: "https://study.example/tips/archive?x=1#top" },
+        origin,
+      ),
+    ).toBe("/tips/archive?x=1#top");
+  });
+
+  it("rejects cross-origin, protocol-relative, and unsafe URLs", () => {
+    expect(
+      resolveNotificationClickPath({ url: "https://evil.example/tips" }, origin),
+    ).toBe("/");
+    expect(resolveNotificationClickPath({ url: "//evil.example" }, origin)).toBe(
+      "/",
+    );
+    expect(
+      resolveNotificationClickPath({ url: "javascript:alert(1)" }, origin),
+    ).toBe("/");
+    expect(resolveNotificationClickPath({ url: "tips" }, origin)).toBe("/");
   });
 });

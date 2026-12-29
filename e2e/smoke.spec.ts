@@ -304,6 +304,40 @@ test("ログアウト後は /login に戻る。失敗時はログイン状態を
   await expect(page).toHaveURL(/\/login/);
 });
 
+test("ログイン後 /tips で空状態と prompt フォームが見える", async ({
+  page,
+}) => {
+  await loginAsUser(page);
+
+  const headers = currentClientApiVersionHeaders();
+  const listed = await page.request.get("/api/tip-prompts", { headers });
+  expect(listed.ok(), `GET /api/tip-prompts failed: ${listed.status()}`).toBe(
+    true,
+  );
+  const body = (await listed.json()) as { prompts: Array<{ id: string }> };
+  for (const prompt of body.prompts) {
+    const deleted = await page.request.delete(`/api/tip-prompts/${prompt.id}`, {
+      headers,
+    });
+    expect(
+      deleted.ok(),
+      `DELETE /api/tip-prompts/${prompt.id} failed: ${deleted.status()}`,
+    ).toBe(true);
+  }
+
+  await page.goto("/tips");
+  await expect(page.getByRole("heading", { name: "今日の tips" })).toBeVisible();
+  await expect(page.getByText("まだ prompt がありません")).toBeVisible();
+  await expect(page.getByText("prompt を追加", { exact: true })).toBeVisible();
+  await expect(page.locator("#tips-create-title")).toBeVisible();
+  await expect(page.locator("#tips-create-prompt")).toBeVisible();
+  await expect(page.locator("#tips-create-title")).toHaveAccessibleName("題名");
+  await expect(page.locator("#tips-create-prompt")).toHaveAccessibleName("本文");
+  await expect(page.getByText("残り 40 文字")).toBeVisible();
+  await expect(page.getByText("残り 500 文字")).toBeVisible();
+  await expect(page.getByRole("button", { name: "追加" })).toBeVisible();
+});
+
 test("ADMIN は通知管理でき、USER は 403", async ({ page }) => {
   await loginAsAdmin(page);
   await page.getByLabel("プロフィールメニュー").click();

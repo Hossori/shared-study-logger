@@ -20,6 +20,7 @@ import {
 } from "@shared/client-api-version";
 import {
   normalizePushPayload,
+  resolveNotificationClickPath,
   urlBase64ToUint8Array,
 } from "@shared/web-push";
 
@@ -105,6 +106,20 @@ self.addEventListener("message", (event) => {
 
 const DEFAULT_PUSH_TITLE = "学習記録シェア";
 
+/** daily tips 通知の置換用 tag。`data.tag` が `daily-tips:` で始まるときだけ使う。 */
+function getDailyTipsNotificationTag(
+  data: Record<string, unknown> | undefined,
+): string | undefined {
+  const tag = data?.tag;
+  if (typeof tag !== "string") {
+    return undefined;
+  }
+  if (!tag.startsWith("daily-tips:") || tag.length > 160) {
+    return undefined;
+  }
+  return tag;
+}
+
 self.addEventListener("push", (event) => {
   let payload = normalizePushPayload(undefined, DEFAULT_PUSH_TITLE);
   try {
@@ -129,7 +144,9 @@ self.addEventListener("push", (event) => {
     badge: "/icons/icon-192.png",
     data: payload.data ?? {},
   };
-  const notificationTag = getStudyRecordNotificationTag(payload.data);
+  const notificationTag =
+    getStudyRecordNotificationTag(payload.data) ??
+    getDailyTipsNotificationTag(payload.data);
   if (notificationTag) {
     notificationOptions.tag = notificationTag;
   }
@@ -142,7 +159,10 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
-  const targetUrl = "/";
+  const targetUrl = resolveNotificationClickPath(
+    event.notification.data,
+    self.location.origin,
+  );
 
   event.waitUntil(
     (async () => {
