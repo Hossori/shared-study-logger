@@ -22,7 +22,7 @@ import {
   type GeneratedInputItem,
 } from "@shared/daily-input";
 
-function tip(title: string, body: string): GeneratedInputItem {
+function inputItem(title: string, body: string): GeneratedInputItem {
   return { title, body };
 }
 
@@ -111,18 +111,18 @@ describe("normalizeInputBodyForDuplicate", () => {
 });
 
 describe("isDuplicateGeneratedInputItem", () => {
-  const existing = [tip("Focus Timer", "短い休憩を入れる")];
+  const existing = [inputItem("Focus Timer", "短い休憩を入れる")];
 
   it("treats a normalized title match as a duplicate", () => {
     expect(
-      isDuplicateGeneratedInputItem(tip("  focus   timer ", "別の本文"), existing),
+      isDuplicateGeneratedInputItem(inputItem("  focus   timer ", "別の本文"), existing),
     ).toBe(true);
   });
 
   it("treats a normalized body match as a duplicate even when URLs differ", () => {
     expect(
       isDuplicateGeneratedInputItem(
-        tip("別題", "短い休憩を入れる https://example.com"),
+        inputItem("別題", "短い休憩を入れる https://example.com"),
         existing,
       ),
     ).toBe(true);
@@ -130,7 +130,7 @@ describe("isDuplicateGeneratedInputItem", () => {
 
   it("keeps a tip whose title and body both differ", () => {
     expect(
-      isDuplicateGeneratedInputItem(tip("別題", "別の本文"), existing),
+      isDuplicateGeneratedInputItem(inputItem("別題", "別の本文"), existing),
     ).toBe(false);
   });
 });
@@ -172,7 +172,7 @@ describe("isGeneratedInputItemWithinLimits", () => {
   it("accepts a tip within title, body, and URL limits", () => {
     expect(
       isGeneratedInputItemWithinLimits(
-        tip("復習の間隔", "間違えた問題を翌日にもう一度解く。"),
+        inputItem("復習の間隔", "間違えた問題を翌日にもう一度解く。"),
       ),
     ).toBe(true);
   });
@@ -180,7 +180,7 @@ describe("isGeneratedInputItemWithinLimits", () => {
   it("rejects a generated title that contains a URL", () => {
     expect(
       isGeneratedInputItemWithinLimits(
-        tip("See https://example.com", "本文は十分に長い学習メモです。"),
+        inputItem("See https://example.com", "本文は十分に長い学習メモです。"),
       ),
     ).toBe(false);
   });
@@ -188,7 +188,7 @@ describe("isGeneratedInputItemWithinLimits", () => {
   it("rejects a generated title over 40 graphemes", () => {
     expect(
       isGeneratedInputItemWithinLimits(
-        tip(
+        inputItem(
           repeatGrapheme("あ", DAILY_INPUT_GENERATED_TITLE_MAX_GRAPHEMES + 1),
           "本文は十分に長い学習メモです。",
         ),
@@ -199,7 +199,7 @@ describe("isGeneratedInputItemWithinLimits", () => {
   it("rejects a body over 160 graphemes after excluding URLs", () => {
     expect(
       isGeneratedInputItemWithinLimits(
-        tip(
+        inputItem(
           "上限超過",
           `${repeatGrapheme("あ", DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS + 1)} https://example.com`,
         ),
@@ -212,7 +212,7 @@ describe("isGeneratedInputItemWithinLimits", () => {
     expect(countGraphemeClusters(body)).toBeLessThanOrEqual(
       DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_INCLUDING_URLS,
     );
-    expect(isGeneratedInputItemWithinLimits(tip("上限ちょうど", body))).toBe(true);
+    expect(isGeneratedInputItemWithinLimits(inputItem("上限ちょうど", body))).toBe(true);
   });
 
   it("rejects a body over 400 graphemes including URLs", () => {
@@ -224,13 +224,13 @@ describe("isGeneratedInputItemWithinLimits", () => {
     expect(countGraphemeClusters(body)).toBeGreaterThan(
       DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_INCLUDING_URLS,
     );
-    expect(isGeneratedInputItemWithinLimits(tip("保存上限", body))).toBe(false);
+    expect(isGeneratedInputItemWithinLimits(inputItem("保存上限", body))).toBe(false);
   });
 
   it("rejects more than two URLs", () => {
     expect(
       isGeneratedInputItemWithinLimits(
-        tip(
+        inputItem(
           "リンク過多",
           "参考 https://a.example https://b.example https://c.example",
         ),
@@ -241,14 +241,14 @@ describe("isGeneratedInputItemWithinLimits", () => {
   it("rejects a non-http scheme", () => {
     expect(
       isGeneratedInputItemWithinLimits(
-        tip("不正スキーム", "参考 ftp://example.com/file"),
+        inputItem("不正スキーム", "参考 ftp://example.com/file"),
       ),
     ).toBe(false);
   });
 });
 
 const VALID_INPUTS_JSON = JSON.stringify({
-  tips: [
+  inputs: [
     { title: "分散学習", body: "同じ内容を日を分けて復習すると定着しやすい。" },
     { title: "想起練習", body: "見ずに思い出す練習は再読より記憶に残る。" },
     { title: "睡眠", body: "学習後の睡眠は記憶の整理を助ける。" },
@@ -264,68 +264,72 @@ describe("parseGeneratedInputItemsJson", () => {
     expect(
       parseGeneratedInputItemsJson(
         JSON.stringify({
-          tips: [{ title: "題", body: "本文です。" }],
+          inputs: [{ title: "題", body: "本文です。" }],
         }),
       ),
     ).toEqual({
       ok: true,
-      tips: [{ title: "題", body: "本文です。" }],
+      inputs: [{ title: "題", body: "本文です。" }],
     });
   });
 
   it("extracts JSON from a fenced model response", () => {
     expect(
       parseGeneratedInputItemsJson(
-        '```json\n{"tips":[{"title":"題","body":"本文です。"}]}\n```',
+        '```json\n{"inputs":[{"title":"題","body":"本文です。"}]}\n```',
       ),
     ).toEqual({
       ok: true,
-      tips: [{ title: "題", body: "本文です。" }],
+      inputs: [{ title: "題", body: "本文です。" }],
     });
   });
 
-  it("rejects a payload missing tips", () => {
+  it("rejects a payload missing inputs", () => {
     expect(parseGeneratedInputItemsJson("{}")).toEqual({ ok: false });
   });
 
-  it("rejects a tip missing title or body", () => {
+  it("rejects an input missing title or body", () => {
     expect(
-      parseGeneratedInputItemsJson(JSON.stringify({ tips: [{ title: "題" }] })),
+      parseGeneratedInputItemsJson(
+        JSON.stringify({ inputs: [{ title: "題" }] }),
+      ),
     ).toEqual({ ok: false });
     expect(
-      parseGeneratedInputItemsJson(JSON.stringify({ tips: [{ body: "本文" }] })),
+      parseGeneratedInputItemsJson(
+        JSON.stringify({ inputs: [{ body: "本文" }] }),
+      ),
     ).toEqual({ ok: false });
   });
 });
 
 describe("selectSavableGeneratedInputItems", () => {
-  it("drops invalid, existing-duplicate, and in-batch duplicate tips", () => {
-    const existing = [tip("既存題", "既存の本文です。")];
+  it("drops invalid, existing-duplicate, and in-batch duplicate inputs", () => {
+    const existing = [inputItem("既存題", "既存の本文です。")];
     const selected = selectSavableGeneratedInputItems(
       [
-        tip("既存題", "新しい本文です。"),
-        tip("新規題", "保存できる本文です。"),
-        tip("新規題", "別の本文でも題が同じです。"),
-        tip("長すぎる題名".repeat(10), "本文です。"),
-        tip("もう一件", "保存できる本文です。"),
+        inputItem("既存題", "新しい本文です。"),
+        inputItem("新規題", "保存できる本文です。"),
+        inputItem("新規題", "別の本文でも題が同じです。"),
+        inputItem("長すぎる題名".repeat(10), "本文です。"),
+        inputItem("もう一件", "保存できる本文です。"),
       ],
       existing,
     );
 
-    expect(selected).toEqual([tip("新規題", "保存できる本文です。")]);
+    expect(selected).toEqual([inputItem("新規題", "保存できる本文です。")]);
   });
 });
 
 describe("validateGeneratedInputItemsContent", () => {
   it("returns an empty list when JSON is missing required fields", () => {
-    expect(validateGeneratedInputItemsContent('{"tips":[{"title":"題"}]}')).toEqual(
+    expect(validateGeneratedInputItemsContent('{"inputs":[{"title":"題"}]}')).toEqual(
       [],
     );
   });
 
-  it("keeps only unique tips that satisfy the limits", () => {
+  it("keeps only unique inputs that satisfy the limits", () => {
     const content = JSON.stringify({
-      tips: [
+      inputs: [
         { title: "復習", body: "間違えた問題を翌日にもう一度解く。" },
         { title: "復習", body: "同じ題の繰り返し。" },
         {

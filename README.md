@@ -22,7 +22,7 @@
 - マイページでのプロフィール編集・パスワード変更、アプリ内お知らせ
 - 管理者画面（ユーザー・グループ・所属・お知らせの管理。`users.role = ADMIN` のみ）
 - 記録投稿時、同じグループの他メンバーへ Web Push 通知を送信（Cloudflare Queues 経由）
-- 本人向け デイリーインプット（prompt 管理、Workers AI による日次生成、既読・保存。生成は Cloudflare Queues 経由）
+- 本人向けデイリーインプット（トピック管理、Workers AI による日次生成、既読・保存・アーカイブ。生成は Cloudflare Queues 経由）
 - PWA 対応（ホーム画面への追加、Service Worker によるオフラインキャッシュ、Push 通知受信）
 
 ## 技術スタック
@@ -55,14 +55,14 @@ shared-study-logger/
   src/
     worker/            # Hono API + Cloudflare Queuesコンシューマ（バックエンド）
       index.ts           # fetch(Hono app)、queue()、scheduled() をexport
-      routes/            # auth / users / groups / records / push / notifications / tip-prompts / tips / admin-* の各エンドポイント
-      lib/               # 認証・セッション・DBアクセス・Push送信・tips 生成・応答検証のヘルパー
+      routes/            # auth / users / groups / records / push / notifications / daily-input-* / admin-* の各エンドポイント
+      lib/               # 認証・セッション・DBアクセス・Push送信・デイリーインプット生成・応答検証のヘルパー
       middleware/        # 認証・管理者・クライアント API 版のミドルウェア
       types/env.d.ts     # cf workers types が生成しないシークレットの型補完
     react-app/         # Reactフロントエンド
       app/               # 起動、ルータ、ガード、シェル、横断エフェクト
       pages/             # URL に対応する画面（複数 feature の合成）
-      features/          # 認証・グループ・記録・通知・Push・PWA・tips（他 feature を import しない）
+      features/          # 認証・グループ・記録・通知・Push・PWA・daily-input（他 feature を import しない）
       stores/            # アプリ全体の設定（preferencesStore。正本は localStorage）
       components/        # 共有 UI。ui/ はドメイン非依存（shadcn 系の Button, Field, ErrorMessage 等）
       hooks/             # 共有 hook
@@ -296,7 +296,7 @@ Push通知有効化までのE2E動作確認を行うことを推奨します。
 `pnpm run deploy`（`cf deploy --prebuilt`）は本番に出すので使わない。
 preview は共有環境なので、後から出した PR が Worker と D1 を上書きする。
 URL は `https://shared-study-logger-preview.<subdomain>.workers.dev`。
-Push 用 Queue は未接続のため Web Push は送らない。tips 生成は preview 専用 Queue（`daily-input-preview`）を使い、本番の `daily-input` には接続しない。Cron は付けないので、手動の作成・再試行だけ確認できる。
+Push 用 Queue は未接続のため Web Push は送らない。デイリーインプット生成は preview 専用 Queue（`daily-input-preview`）を使い、本番の `daily-input` には接続しない。Cron は付けないので、手動の作成・再試行だけ確認できる。
 
 #### 事前準備
 
@@ -306,7 +306,7 @@ Push 用 Queue は未接続のため Web Push は送らない。tips 生成は p
 2. GitHub Settings → Environments に `preview` を作成する。Required reviewers は付けない
 3. Environment `preview` に `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` を設定する
 4. トークンは対象アカウントに限定し、Worker デプロイには Workers Scripts: Edit、
-   D1 適用には D1 Edit を付与する。preview の tips 生成には Queues と Workers AI も必要
+   D1 適用には D1 Edit を付与する。preview のデイリーインプット生成には Queues と Workers AI も必要
 5. VAPID は `pnpm exec cf workers secrets update <NAME> --worker shared-study-logger-preview --mode preview` で preview Worker にだけ入れる
 
 #### 手動デプロイ
@@ -346,7 +346,7 @@ Ready 化では preview しない。成功しても PR へはコメントしな�
 | Queue（producer/consumer） | `daily-input`             | binding: `DAILY_INPUT_QUEUE`                                           |
 | Queue（Dead Letter Queue） | `daily-input-dlq`         | `daily-input`コンシューマの`dead_letter_queue`として設定         |
 | Workers AI                 | —                        | binding: `AI`（`dev: { remote: true }`）                        |
-| Cron                       | `0 21 * * *`（06:00 JST） | `scheduled()`。期限切れ既読削除のあと tips 生成を Queue へ      |
+| Cron                       | `0 21 * * *`（06:00 JST） | `scheduled()`。期限切れアーカイブ削除のあとデイリーインプット生成を Queue へ      |
 
 ## Cloudflareリソース一覧（preview）
 

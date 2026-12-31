@@ -56,11 +56,11 @@ Push / PWA / iOS は自動化していない。リリース前や関連変更時
 
 ## デイリーインプット
 
-- [ ] preview で prompt を作成し、未読 tips が画面に出る（本番 Queue には繋がない）
+- [ ] preview でトピックを作成し、未読の生成物が画面に出る（本番 Queue には繋がない）
 - [ ] 本番または preview で Workers AI の実推論が走り、題名・本文・URL 規則を満たす
 - [ ] ローカルで AI を remote バインドして実推論した場合、実アカウントの Neurons を消費する。`pnpm dev` 既定は AI 未バインド
-- [ ] 生成成功の Push をタップすると `/daily-input` へ遷移する
-- [ ] Cron（06:00 JST）後、対象 prompt の未読が増えるか、枠切れなら再試行できる
+- [ ] 生成成功の Push をタップすると `/daily-input/topics/{topicId}` へ遷移する
+- [ ] Cron（06:00 JST）後、対象トピックの現行セットが増えるか、枠切れなら再試行できる
 
 ## Web Push（セッション・権限）
 

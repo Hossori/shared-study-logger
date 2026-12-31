@@ -128,7 +128,7 @@ export function buildDailyInputGenerationMessages(input: {
       content: [
         "あなたは日本語の短い学習インプットを作るアシスタントです。",
         "thinking は禁止です。出力は JSON だけにしてください。",
-        '形式は { "tips": [ { "title": "...", "body": "..." } ] } です。',
+        '形式は { "inputs": [ { "title": "...", "body": "..." } ] } です。',
         `題名は 1〜${DAILY_INPUT_GENERATED_TITLE_MAX_GRAPHEMES} 文字で、URL を含めないでください。`,
         `本文は URL を除いて 1〜${DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS} 文字、URL 込みで最大 ${DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_INCLUDING_URLS} 文字です。`,
         `本文の URL は最大 ${DAILY_INPUT_GENERATED_URL_MAX_COUNT} 件、http または https のみです。`,

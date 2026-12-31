@@ -8,7 +8,7 @@ import {
 import { loginAs, SEED, seedMinimalDb, workerFetch } from "./helpers";
 
 const VALID_INPUTS_JSON = JSON.stringify({
-	tips: [
+	inputs: [
 		{ title: "分散学習", body: "同じ内容を日を分けて復習すると定着しやすい。" },
 		{ title: "想起練習", body: "見ずに思い出す練習は再読より記憶に残る。" },
 		{ title: "睡眠", body: "学習後の睡眠は記憶の整理を助ける。" },
@@ -38,13 +38,13 @@ function jsonHeaders(cookie: string): HeadersInit {
 async function createTopic(
 	cookie: string,
 	title: string,
-	prompt: string,
+	topicContent: string,
 ): Promise<{ id: string; title: string }> {
 	const response = await workerFetch(
 		new Request("http://example.com/api/daily-input/topics", {
 			method: "POST",
 			headers: jsonHeaders(cookie),
-			body: JSON.stringify({ title, content: prompt }),
+			body: JSON.stringify({ title, content: topicContent }),
 		}),
 	);
 	expect(response.status).toBe(201);
@@ -110,7 +110,7 @@ async function consumeDailyInputMessage(body: unknown): Promise<{
 		{
 			messages: [
 				{
-					id: "tips-message-id",
+					id: "daily-input-message-id",
 					timestamp: new Date("2026-12-29T00:00:00.000Z"),
 					attempts: 1,
 					body,
@@ -146,34 +146,34 @@ describe("daily input routes and jobs", () => {
 		vi.restoreAllMocks();
 	});
 
-	it("rejects unauthenticated tip prompt and tips access with 401", async () => {
-		const promptsRes = await workerFetch(
+	it("rejects unauthenticated topic and input access with 401", async () => {
+		const topicsRes = await workerFetch(
 			new Request("http://example.com/api/daily-input/topics"),
 		);
-		expect(promptsRes.status).toBe(401);
+		expect(topicsRes.status).toBe(401);
 
-		const tipsRes = await workerFetch(
+		const inputsRes = await workerFetch(
 			new Request("http://example.com/api/daily-inputs?status=unread"),
 		);
-		expect(tipsRes.status).toBe(401);
+		expect(inputsRes.status).toBe(401);
 	});
 
-	it("returns 404 for another user's prompt and tip", async () => {
+	it("returns 404 for another user's topic and input", async () => {
 		const owner = await loginUser();
 		const other = await loginAdmin();
-		const prompt = await createTopic(owner.cookie, "英語", "単語の覚え方");
+		const topic = await createTopic(owner.cookie, "英語", "単語の覚え方");
 		const tipId = "00000000-0000-4000-b000-000000000001";
 		await insertInput({
 			id: tipId,
 			userId: SEED.testUser.id,
-			topicId: prompt.id,
+			topicId: topic.id,
 			title: "既存",
 			body: "本文",
 			status: "unread",
 		});
 
 		const patchRes = await workerFetch(
-			new Request(`http://example.com/api/daily-input/topics/${prompt.id}`, {
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}`, {
 				method: "PATCH",
 				headers: jsonHeaders(other.cookie),
 				body: JSON.stringify({ title: "乗っ取り" }),
@@ -182,7 +182,7 @@ describe("daily input routes and jobs", () => {
 		expect(patchRes.status).toBe(404);
 
 		const retryRes = await workerFetch(
-			new Request(`http://example.com/api/daily-input/topics/${prompt.id}/retry`, {
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/retry`, {
 				method: "POST",
 				headers: { cookie: other.cookie },
 			}),
@@ -198,7 +198,7 @@ describe("daily input routes and jobs", () => {
 		expect(readRes.status).toBe(404);
 	});
 
-	it("rejects a fourth enabled prompt and allows create after disable", async () => {
+	it("rejects a fourth enabled topic and allows create after disable", async () => {
 		const { cookie } = await loginUser();
 		const first = await createTopic(cookie, "一", "本文1");
 		await createTopic(cookie, "二", "本文2");
@@ -234,9 +234,9 @@ describe("daily input routes and jobs", () => {
 		expect(retryCreate.status).toBe(201);
 	});
 
-	it("disables a prompt and deletes unread plus in-window read tips only", async () => {
+	it("disables a topic and deletes unread plus in-window read inputs only", async () => {
 		const { cookie } = await loginUser();
-		const prompt = await createTopic(cookie, "数学", "証明のコツ");
+		const topic = await createTopic(cookie, "数学", "証明のコツ");
 		const unreadId = "00000000-0000-4000-b000-000000000011";
 		const recentReadId = "00000000-0000-4000-b000-000000000012";
 		const expiredReadId = "00000000-0000-4000-b000-000000000013";
@@ -247,7 +247,7 @@ describe("daily input routes and jobs", () => {
 		await insertInput({
 			id: unreadId,
 			userId: SEED.testUser.id,
-			topicId: prompt.id,
+			topicId: topic.id,
 			title: "未読",
 			body: "未読本文",
 			status: "unread",
@@ -255,7 +255,7 @@ describe("daily input routes and jobs", () => {
 		await insertInput({
 			id: recentReadId,
 			userId: SEED.testUser.id,
-			topicId: prompt.id,
+			topicId: topic.id,
 			title: "期限内既読",
 			body: "既読本文",
 			status: "read",
@@ -264,7 +264,7 @@ describe("daily input routes and jobs", () => {
 		await insertInput({
 			id: expiredReadId,
 			userId: SEED.testUser.id,
-			topicId: prompt.id,
+			topicId: topic.id,
 			title: "期限切れ既読",
 			body: "古い既読",
 			status: "read",
@@ -274,7 +274,7 @@ describe("daily input routes and jobs", () => {
 		await insertInput({
 			id: savedId,
 			userId: SEED.testUser.id,
-			topicId: prompt.id,
+			topicId: topic.id,
 			title: "保存済み",
 			body: "保存本文",
 			status: "saved",
@@ -283,7 +283,7 @@ describe("daily input routes and jobs", () => {
 		});
 
 		const disableRes = await workerFetch(
-			new Request(`http://example.com/api/daily-input/topics/${prompt.id}`, {
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}`, {
 				method: "DELETE",
 				headers: { cookie },
 			}),
@@ -293,7 +293,7 @@ describe("daily input routes and jobs", () => {
 		const remaining = await env.DB.prepare(
 			`SELECT id, status FROM daily_inputs WHERE topic_id = ? ORDER BY id`,
 		)
-			.bind(prompt.id)
+			.bind(topic.id)
 			.all<{ id: string; status: string }>();
 		expect(remaining.results).toEqual([
 			{ id: expiredReadId, status: "read" },
@@ -303,19 +303,19 @@ describe("daily input routes and jobs", () => {
 		const enabled = await env.DB.prepare(
 			`SELECT enabled FROM daily_input_topics WHERE id = ?`,
 		)
-			.bind(prompt.id)
+			.bind(topic.id)
 			.first<{ enabled: number }>();
 		expect(Number(enabled?.enabled)).toBe(0);
 	});
 
 	it("marks read, save, and unsave with a fresh archive window", async () => {
 		const { cookie } = await loginUser();
-		const prompt = await createTopic(cookie, "国語", "読解");
+		const topic = await createTopic(cookie, "国語", "読解");
 		const tipId = "00000000-0000-4000-b000-000000000021";
 		await insertInput({
 			id: tipId,
 			userId: SEED.testUser.id,
-			topicId: prompt.id,
+			topicId: topic.id,
 			title: "段落",
 			body: "要点を先に掴む。",
 			status: "unread",
@@ -412,7 +412,7 @@ describe("daily input routes and jobs", () => {
 
 		mockDailyInputAi(
 			JSON.stringify({
-				tips: [
+				inputs: [
 					{ title: "新規1", body: "新しい内容1" },
 					{ title: "新規2", body: "新しい内容2" },
 					{ title: "新規3", body: "新しい内容3" },
@@ -437,7 +437,7 @@ describe("daily input routes and jobs", () => {
 	it("enqueues generation on create and retry", async () => {
 		const send = mockDailyInputQueueSend();
 		const { cookie } = await loginUser();
-		const prompt = await createTopic(cookie, "理科", "実験の見方");
+		const topic = await createTopic(cookie, "理科", "実験の見方");
 		expect(send).toHaveBeenCalled();
 		const createdMessage = send.mock.calls[0]?.[0] as {
 			topicId: string;
@@ -445,14 +445,14 @@ describe("daily input routes and jobs", () => {
 			jstDate: string;
 		};
 		expect(createdMessage).toMatchObject({
-			topicId: prompt.id,
+			topicId: topic.id,
 			userId: SEED.testUser.id,
 			jstDate: jstToday(),
 		});
 
 		send.mockClear();
 		const retryRes = await workerFetch(
-			new Request(`http://example.com/api/daily-input/topics/${prompt.id}/retry`, {
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/retry`, {
 				method: "POST",
 				headers: { cookie },
 			}),
@@ -461,14 +461,14 @@ describe("daily input routes and jobs", () => {
 		expect(send).toHaveBeenCalledOnce();
 	});
 
-	it("saves three tips, locks the day, and enqueues one push", async () => {
+	it("saves three inputs, locks the day, and enqueues one push", async () => {
 		const { cookie } = await loginUser();
-		const prompt = await createTopic(cookie, "歴史", "年号の覚え方");
+		const topic = await createTopic(cookie, "歴史", "年号の覚え方");
 		const run = mockDailyInputAi(VALID_INPUTS_JSON);
 		const pushSend = vi.spyOn(env.PUSH_QUEUE, "send");
 
 		const { ack, retry } = await consumeDailyInputMessage({
-			topicId: prompt.id,
+			topicId: topic.id,
 			userId: SEED.testUser.id,
 			jstDate: jstToday(),
 		});
@@ -492,9 +492,9 @@ describe("daily input routes and jobs", () => {
 		const lock = await env.DB.prepare(
 			`SELECT topic_id FROM daily_input_generation_locks WHERE topic_id = ? AND jst_date = ?`,
 		)
-			.bind(prompt.id, jstToday())
+			.bind(topic.id, jstToday())
 			.first<{ topic_id: string }>();
-		expect(lock?.topic_id).toBe(prompt.id);
+		expect(lock?.topic_id).toBe(topic.id);
 
 		expect(pushSend).toHaveBeenCalledOnce();
 		expect(pushSend.mock.calls[0]?.[0]).toMatchObject({
@@ -502,14 +502,14 @@ describe("daily input routes and jobs", () => {
 			notification: {
 				title: "デイリーインプット",
 				body: "歴史",
-				tag: `daily-input:${prompt.id}:${jstToday()}`,
-				data: { url: `/daily-input/topics/${prompt.id}` },
+				tag: `daily-input:${topic.id}:${jstToday()}`,
+				data: { url: `/daily-input/topics/${topic.id}` },
 			},
 		});
 
 		run.mockClear();
 		const second = await consumeDailyInputMessage({
-			topicId: prompt.id,
+			topicId: topic.id,
 			userId: SEED.testUser.id,
 			jstDate: jstToday(),
 		});
@@ -517,20 +517,20 @@ describe("daily input routes and jobs", () => {
 		expect(run).not.toHaveBeenCalled();
 	});
 
-	it("saves only valid unique tips and does not lock when short", async () => {
+	it("saves only valid unique inputs and does not lock when short", async () => {
 		const { cookie } = await loginUser();
-		const prompt = await createTopic(cookie, "英語", "熟語");
+		const topic = await createTopic(cookie, "英語", "熟語");
 		await insertInput({
 			id: "00000000-0000-4000-b000-000000000031",
 			userId: SEED.testUser.id,
-			topicId: prompt.id,
+			topicId: topic.id,
 			title: "分散学習",
 			body: "既存の本文",
 			status: "unread",
 		});
 		mockDailyInputAi(
 			JSON.stringify({
-				tips: [
+				inputs: [
 					{ title: "分散学習", body: "重複する題名なので捨てる。" },
 					{
 						title: "音読",
@@ -542,7 +542,7 @@ describe("daily input routes and jobs", () => {
 		);
 
 		const { ack } = await consumeDailyInputMessage({
-			topicId: prompt.id,
+			topicId: topic.id,
 			userId: SEED.testUser.id,
 			jstDate: jstToday(),
 		});
@@ -551,26 +551,26 @@ describe("daily input routes and jobs", () => {
 		const unread = await env.DB.prepare(
 			`SELECT title FROM daily_inputs WHERE topic_id = ? AND status = 'unread' ORDER BY title`,
 		)
-			.bind(prompt.id)
+			.bind(topic.id)
 			.all<{ title: string }>();
 		expect(unread.results?.map((row) => row.title)).toEqual(["分散学習", "音読"]);
 
 		const lock = await env.DB.prepare(
 			`SELECT topic_id FROM daily_input_generation_locks WHERE topic_id = ?`,
 		)
-			.bind(prompt.id)
+			.bind(topic.id)
 			.first();
 		expect(lock).toBeNull();
 	});
 
-	it("purges expired read tips and enqueues cron generation", async () => {
+	it("purges expired archived inputs and enqueues cron generation", async () => {
 		const { cookie } = await loginUser();
-		const prompt = await createTopic(cookie, "地理", "地図");
+		const topic = await createTopic(cookie, "地理", "地図");
 		const expiredId = "00000000-0000-4000-b000-000000000041";
 		await insertInput({
 			id: expiredId,
 			userId: SEED.testUser.id,
-			topicId: prompt.id,
+			topicId: topic.id,
 			title: "古い既読",
 			body: "削除対象",
 			status: "read",
@@ -598,7 +598,7 @@ describe("daily input routes and jobs", () => {
 			expect.arrayContaining([
 				{
 					body: {
-						topicId: prompt.id,
+						topicId: topic.id,
 						userId: SEED.testUser.id,
 						jstDate: jstToday(),
 					},

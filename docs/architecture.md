@@ -22,7 +22,7 @@
 src/worker/       # Hono: index.ts, routes/, lib/, middleware/
 src/react-app/    # app/, pages/, features/, stores/, components/, hooks/, lib/
 openapi/          # api.yaml（HTTP 契約の正本）
-shared/           # schemas.ts（ファサード）, generated/（Orval 出力）, avatars.ts, tips.ts, grapheme.ts
+shared/           # schemas.ts（ファサード）, generated/（Orval 出力）, avatars.ts, daily-input.ts, grapheme.ts
 migrations/
 public/           # sw.ts, manifest, icons/, avatars/
 ```
@@ -34,8 +34,8 @@ public/           # sw.ts, manifest, icons/, avatars/
 | 認証・セッション | Cookie(`session`)。マイページでプロフィール / パスワード / Push 設定 | [features/auth.md](features/auth.md) |
 | グループ | 所属グループの記録のみ閲覧。作成・所属は管理者画面 | [features/groups.md](features/groups.md) |
 | 学習記録 | 投稿・編集・削除、カーソルページネーション、スタンプ | [features/records.md](features/records.md) |
-| デイリーインプット | 本人向け prompt と日次 tips。生成は Queue と Workers AI | [features/daily-input.md](features/daily-input.md) |
-| Push 通知 | 投稿時に他メンバーへ Web Push（VAPID）。tips 生成成功時は本人へ | [features/push.md](features/push.md) |
+| デイリーインプット | 本人向けトピックと日次生成物。生成は Queue と Workers AI | [features/daily-input.md](features/daily-input.md) |
+| Push 通知 | 投稿時に他メンバーへ Web Push（VAPID）。デイリーインプット生成成功時は本人へ | [features/push.md](features/push.md) |
 | PWA | ホーム画面追加、SW、Push 受信 | [features/pwa.md](features/pwa.md) |
 | 状態管理 | Zustand（クライアント）+ TanStack Query（サーバー） | [features/state-management.md](features/state-management.md) |
 | ルーティング | react-router data router、認証ガード | [features/routing.md](features/routing.md) |

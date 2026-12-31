@@ -25,15 +25,17 @@
 | POST | `/api/push/subscribe` | 必要 | Push購読情報の登録（upsert）。`endpoint` は許可した Push Service の https のみ。他人所有の endpoint は 409 `endpoint_taken` |
 | DELETE | `/api/push/subscribe` | 必要 | Push購読の解除 |
 | GET | `/api/notifications` | 必要 | 有効なアプリ内通知一覧（全ユーザー。本文の `[label](https://...)` はクライアントでリンク化） |
-| GET | `/api/daily-input/topics` | 必要 | 有効な tip prompt 一覧（`unreadCount` / `lockedToday` / `canRetry` を含む） |
-| POST | `/api/daily-input/topics` | 必要 | tip prompt 作成。生成は Queue。有効件数上限は 409 `prompt_limit_reached` |
-| PATCH | `/api/daily-input/topics/:promptId` | 必要 | 自分の有効 prompt の題名・本文更新。他人・無効は 404 |
-| DELETE | `/api/daily-input/topics/:promptId` | 必要 | 無効化。未読と期限内既読を削除し、保存済みは残す |
-| POST | `/api/daily-input/topics/:promptId/retry` | 必要 | 生成の再試行を Queue に積む。不可なら 409 `not_retryable` |
-| GET | `/api/daily-inputs` | 必要 | 自分の tips 一覧。必須クエリ `status=unread\|read\|saved`（`read` がアーカイブ） |
-| POST | `/api/daily-inputs/:tipId/read` | 必要 | 未読を既読にする。状態不正は 409 `invalid_status` |
-| POST | `/api/daily-inputs/:tipId/save` | 必要 | 未読または既読を保存する。既に保存済みなら 409 `invalid_status` |
-| POST | `/api/daily-inputs/:tipId/unsave` | 必要 | 保存を解除して既読に戻す。期限は解除時刻から 7 日 |
+| GET | `/api/daily-input/topics` | 必要 | 有効トピック一覧（`currentCount` / `lockedToday` / `canRetry`）。任意 `includeDisabledWithSaved=1` |
+| GET | `/api/daily-input/topics/:topicId` | 必要 | 自分の有効トピック。他人・無効は 404 |
+| POST | `/api/daily-input/topics` | 必要 | トピック作成。生成は Queue。有効件数上限は 409 `topic_limit_reached` |
+| PATCH | `/api/daily-input/topics/:topicId` | 必要 | 自分の有効トピックのトピック名・内容更新。他人・無効は 404 |
+| DELETE | `/api/daily-input/topics/:topicId` | 必要 | 無効化。未読と未アーカイブ既読を削除し、保存済みは残す |
+| POST | `/api/daily-input/topics/:topicId/retry` | 必要 | 生成の再試行を Queue に積む。不可なら 409 `not_retryable` |
+| GET | `/api/daily-input/topics/:topicId/inputs` | 必要 | トピックの現行セット（未読 + 未アーカイブ既読） |
+| GET | `/api/daily-inputs` | 必要 | 自分の生成物一覧。必須 `status=unread\|read\|saved`、任意 `topicId`（`read` は `archived_at` ありのみ） |
+| POST | `/api/daily-inputs/:inputId/read` | 必要 | 未読を既読にする。詳細に残す。状態不正は 409 `invalid_status` |
+| POST | `/api/daily-inputs/:inputId/save` | 必要 | 未読または既読を保存する。既に保存済みなら 409 `invalid_status` |
+| POST | `/api/daily-inputs/:inputId/unsave` | 必要 | 保存を解除してアーカイブへ戻す。`archived_at` は解除時刻 |
 | GET | `/api/admin/users` | 必要+ADMIN | 全ユーザー一覧（email 含む） |
 | POST | `/api/admin/users` | 必要+ADMIN | ユーザー作成（`{ email, password, displayName }`。role は USER 固定） |
 | GET | `/api/admin/groups` | 必要+ADMIN | 全グループ一覧（所属不問。各グループに `members` を含む） |
@@ -63,7 +65,7 @@
 
 ## デイリーインプット API
 
-生成専用の公開 API は無い。作成・再試行は Queue に積むところまで。他人の ID は 404。prompt 題名・本文の OAS `maxLength` はコードポイント上限。書記素上限（題名 40、本文 500）は `shared/schemas.ts` の overlay。文字数・重複・生成の契約は [features/daily-input.md](features/daily-input.md)。
+生成専用の公開 API は無い。作成・再試行は Queue に積むところまで。他人の ID は 404。トピック名・内容の OAS `maxLength` はコードポイント上限。書記素上限（トピック名 40、内容 500）は `shared/schemas.ts` の overlay。文字数・重複・生成の契約は [features/daily-input.md](features/daily-input.md)。
 
 ## クライアントAPI版
 
