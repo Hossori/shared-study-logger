@@ -253,9 +253,6 @@ export async function processDailyInputQueueMessage(
   }
 
   const hadUnarchivedRead = await hasUnarchivedReadForTopic(env.DB, topic.id);
-  if (hadUnarchivedRead) {
-    await archiveUnarchivedReadForTopic(env.DB, topic.id);
-  }
 
   const state = await getTopicGenerationState(
     env.DB,
@@ -302,6 +299,10 @@ export async function processDailyInputQueueMessage(
 
   if (savable.length === 0) {
     return "ack";
+  }
+
+  if (hadUnarchivedRead) {
+    await archiveUnarchivedReadForTopic(env.DB, topic.id);
   }
 
   await insertGeneratedInputs(env.DB, {

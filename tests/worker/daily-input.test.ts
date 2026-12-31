@@ -162,9 +162,9 @@ describe("daily input routes and jobs", () => {
 		const owner = await loginUser();
 		const other = await loginAdmin();
 		const topic = await createTopic(owner.cookie, "英語", "単語の覚え方");
-		const tipId = "00000000-0000-4000-b000-000000000001";
+		const inputId = "00000000-0000-4000-b000-000000000001";
 		await insertInput({
-			id: tipId,
+			id: inputId,
 			userId: SEED.testUser.id,
 			topicId: topic.id,
 			title: "既存",
@@ -190,7 +190,7 @@ describe("daily input routes and jobs", () => {
 		expect(retryRes.status).toBe(404);
 
 		const readRes = await workerFetch(
-			new Request(`http://example.com/api/daily-inputs/${tipId}/read`, {
+			new Request(`http://example.com/api/daily-inputs/${inputId}/read`, {
 				method: "POST",
 				headers: { cookie: other.cookie },
 			}),
@@ -311,9 +311,9 @@ describe("daily input routes and jobs", () => {
 	it("marks read, save, and unsave with a fresh archive window", async () => {
 		const { cookie } = await loginUser();
 		const topic = await createTopic(cookie, "国語", "読解");
-		const tipId = "00000000-0000-4000-b000-000000000021";
+		const inputId = "00000000-0000-4000-b000-000000000021";
 		await insertInput({
-			id: tipId,
+			id: inputId,
 			userId: SEED.testUser.id,
 			topicId: topic.id,
 			title: "段落",
@@ -322,7 +322,7 @@ describe("daily input routes and jobs", () => {
 		});
 
 		const readRes = await workerFetch(
-			new Request(`http://example.com/api/daily-inputs/${tipId}/read`, {
+			new Request(`http://example.com/api/daily-inputs/${inputId}/read`, {
 				method: "POST",
 				headers: { cookie },
 			}),
@@ -335,7 +335,7 @@ describe("daily input routes and jobs", () => {
 		expect(readBody.input.readAt).toBeTruthy();
 
 		const saveRes = await workerFetch(
-			new Request(`http://example.com/api/daily-inputs/${tipId}/save`, {
+			new Request(`http://example.com/api/daily-inputs/${inputId}/save`, {
 				method: "POST",
 				headers: { cookie },
 			}),
@@ -348,7 +348,7 @@ describe("daily input routes and jobs", () => {
 		expect(saveBody.input.savedAt).toBeTruthy();
 
 		const unsaveRes = await workerFetch(
-			new Request(`http://example.com/api/daily-inputs/${tipId}/unsave`, {
+			new Request(`http://example.com/api/daily-inputs/${inputId}/unsave`, {
 				method: "POST",
 				headers: { cookie },
 			}),

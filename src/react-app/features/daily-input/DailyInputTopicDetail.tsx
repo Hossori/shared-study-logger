@@ -24,7 +24,10 @@ interface DailyInputTopicDetailProps {
 export default function DailyInputTopicDetail({
   topicId,
 }: DailyInputTopicDetailProps) {
-  const topicQuery = useDailyInputTopicQuery(topicId);
+  const topicQuery = useDailyInputTopicQuery(topicId, {
+    refetchInterval: (query) =>
+      query.state.data?.topic.canRetry ? GENERATION_POLL_MS : false,
+  });
   const poll = Boolean(topicQuery.data?.topic.canRetry);
   const inputsQuery = useDailyInputTopicInputsQuery(topicId, {
     refetchInterval: poll ? GENERATION_POLL_MS : false,
@@ -125,11 +128,11 @@ export default function DailyInputTopicDetail({
               input={input}
               pending={pendingId === input.id}
               readDisabled={input.status === "read"}
-              onRead={
-                input.status === "unread"
-                  ? () => void readMutation.mutateAsync(input.id)
-                  : undefined
-              }
+              onRead={() => {
+                if (input.status === "unread") {
+                  void readMutation.mutateAsync(input.id);
+                }
+              }}
               onSave={() => void saveMutation.mutateAsync(input.id)}
             />
           ))}

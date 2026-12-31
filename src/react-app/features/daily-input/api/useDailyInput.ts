@@ -15,6 +15,7 @@ import {
   OkResponseSchema,
   type CreateDailyInputTopicRequest,
   type DailyInputStatus,
+  type DailyInputTopicResponse,
   type DailyInputsResponse,
   type DailyInputTopicsResponse,
   type UpdateDailyInputTopicRequest,
@@ -59,7 +60,12 @@ export function useDailyInputTopicsQuery(options?: {
   });
 }
 
-export function useDailyInputTopicQuery(topicId: string) {
+export function useDailyInputTopicQuery(
+  topicId: string,
+  options?: {
+    refetchInterval?: RefetchInterval<DailyInputTopicResponse>;
+  },
+) {
   return useQuery({
     queryKey: dailyInputQueryKeys.topic(topicId),
     queryFn: () =>
@@ -68,6 +74,7 @@ export function useDailyInputTopicQuery(topicId: string) {
         DailyInputTopicResponseSchema,
       ),
     enabled: topicId.length > 0,
+    refetchInterval: options?.refetchInterval,
   });
 }
 

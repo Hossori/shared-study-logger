@@ -345,7 +345,9 @@ test("ログイン後ハンバーガーからデイリーインプットの空�
   await expect(page.getByText("tips")).toHaveCount(0);
   await page.getByRole("button", { name: "キャンセル" }).click();
   await expect(page.getByRole("heading", { name: "トピックを追加" })).toBeHidden();
-  await page.goto("/");
+  await page.getByRole("button", { name: "メニュー", exact: true }).click();
+  await page.getByRole("link", { name: "学習記録" }).click();
+  await expect(page).toHaveURL(/\/?$/);
   await expect(page.getByRole("heading", { name: /学習記録/ })).toBeVisible();
 });
 

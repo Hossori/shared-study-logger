@@ -39,7 +39,7 @@
 
 Cron（本番 `0 21 * * *`、06:00 JST）: `scheduled()` が `archived_at` 起点で期限切れ既読を削除したあと、対象トピックを `DAILY_INPUT_QUEUE.sendBatch` する。生成そのものは Queue 側。06:00 JST は Neurons リセット（09:00 JST）より前。枠切れならロックを立てず、画面の再試行で回復する。
 
-Queue: メッセージは `{ topicId, userId, jstDate }`。処理は冪等。ロック済み、無効、現行セットが 3 件なら ack して何もしない。`maxBatchSize` は 1。AI 呼び出し失敗は retry。JSON 不正や未知モデルは ack。保存成功の前に未アーカイブ既読をアーカイブへ移し、必要件数がそろったら保存してロックし、そのユーザーへ Push を 1 通 enqueue する。未購読でも生成と画面表示は行う。Push enqueue 失敗は生成成功を取り消さない。
+Queue: メッセージは `{ topicId, userId, jstDate }`。処理は冪等。ロック済み、無効、現行セットが 3 件なら ack して何もしない。`maxBatchSize` は 1。AI 呼び出し失敗は retry。JSON 不正や未知モデルは ack。生成物を 1 件以上保存できたときだけ、挿入の直前に当該トピックの未アーカイブ既読へ `archived_at` を入れる。0 件保存や AI 失敗ではアーカイブしない。現行セットが 3 件にそろいロックを立てたとき、そのユーザーへ Push を 1 通 enqueue する。未購読でも生成と画面表示は行う。Push enqueue 失敗は生成成功を取り消さない。
 
 画面:
 

@@ -26,7 +26,7 @@
 | DELETE | `/api/push/subscribe` | 必要 | Push購読の解除 |
 | GET | `/api/notifications` | 必要 | 有効なアプリ内通知一覧（全ユーザー。本文の `[label](https://...)` はクライアントでリンク化） |
 | GET | `/api/daily-input/topics` | 必要 | 有効トピック一覧（`currentCount` / `lockedToday` / `canRetry`）。任意 `includeDisabledWithSaved=1` |
-| GET | `/api/daily-input/topics/:topicId` | 必要 | 自分の有効トピック。他人・無効は 404 |
+| GET | `/api/daily-input/topics/:topicId` | 必要 | 自分のトピック（無効化済みを含む。`enabled` と `canRetry` を返す）。他人は 404 |
 | POST | `/api/daily-input/topics` | 必要 | トピック作成。生成は Queue。有効件数上限は 409 `topic_limit_reached` |
 | PATCH | `/api/daily-input/topics/:topicId` | 必要 | 自分の有効トピックのトピック名・内容更新。他人・無効は 404 |
 | DELETE | `/api/daily-input/topics/:topicId` | 必要 | 無効化。未読と未アーカイブ既読を削除し、保存済みは残す |

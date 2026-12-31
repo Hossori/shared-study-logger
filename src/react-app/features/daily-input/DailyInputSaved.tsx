@@ -14,13 +14,20 @@ import {
   useDailyInputsQuery,
   useUnsaveDailyInputMutation,
 } from "./api/useDailyInput";
+import { DELETED_TOPIC_SAVED_SLUG } from "./deletedTopicSavedSlug";
 import { dailyInputErrorMessage } from "./dailyInputErrorMessage";
 
 export function DailyInputSavedTopicList() {
   const topicsQuery = useDailyInputTopicsQuery({
     includeDisabledWithSaved: true,
   });
+  const savedQuery = useDailyInputsQuery("saved");
   const topics = topicsQuery.data?.topics ?? [];
+  const hasDeletedTopicSaved = (savedQuery.data?.inputs ?? []).some(
+    (input) => input.topicId == null,
+  );
+  const showEmpty =
+    topics.length === 0 && !hasDeletedTopicSaved && !topicsQuery.isPending;
 
   return (
     <div className="space-y-6">
@@ -34,7 +41,7 @@ export function DailyInputSavedTopicList() {
         <Skeleton className="h-24 w-full" />
       ) : topicsQuery.isError ? (
         <ErrorMessage>{dailyInputErrorMessage(topicsQuery.error)}</ErrorMessage>
-      ) : topics.length === 0 ? (
+      ) : showEmpty ? (
         <Empty>
           <EmptyHeader>
             <EmptyTitle>保存済みはまだありません</EmptyTitle>
@@ -55,6 +62,16 @@ export function DailyInputSavedTopicList() {
               </Link>
             </li>
           ))}
+          {hasDeletedTopicSaved ? (
+            <li>
+              <Link
+                to={`/daily-input/saved/${DELETED_TOPIC_SAVED_SLUG}`}
+                className="hover:bg-muted/50 block p-4"
+              >
+                <p className="font-medium">削除済みトピック</p>
+              </Link>
+            </li>
+          ) : null}
         </ul>
       )}
     </div>
@@ -64,12 +81,18 @@ export function DailyInputSavedTopicList() {
 export function DailyInputSavedTopicDetail() {
   const { topicId } = useParams<{ topicId: string }>();
   const resolvedTopicId = topicId ?? "";
+  const isDeletedTopic = resolvedTopicId === DELETED_TOPIC_SAVED_SLUG;
   const inputsQuery = useDailyInputsQuery("saved", {
-    topicId: resolvedTopicId,
+    topicId: isDeletedTopic ? undefined : resolvedTopicId,
   });
   const unsaveMutation = useUnsaveDailyInputMutation();
-  const inputs = inputsQuery.data?.inputs ?? [];
-  const title = inputs[0]?.topicTitle ?? "保存済み";
+  const allSaved = inputsQuery.data?.inputs ?? [];
+  const inputs = isDeletedTopic
+    ? allSaved.filter((input) => input.topicId == null)
+    : allSaved;
+  const title = isDeletedTopic
+    ? "削除済みトピック"
+    : (inputs[0]?.topicTitle ?? "保存済み");
 
   return (
     <div className="space-y-6">
