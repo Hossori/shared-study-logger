@@ -269,12 +269,7 @@ export async function processDailyInputQueueMessage(
     topic.id,
     message.jstDate,
   );
-  const shouldReplaceDailySet =
-    hadUnarchivedRead &&
-    isNewJstDay &&
-    (unreadCount > 0 ||
-      (unreadCount === 0 &&
-        state.currentCount >= DAILY_INPUT_CURRENT_SET_TARGET));
+  const shouldReplaceDailySet = hadUnarchivedRead && isNewJstDay;
 
   let neededCount: number;
   let replaceDailySet = false;

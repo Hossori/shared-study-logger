@@ -431,6 +431,49 @@ describe("daily input routes and jobs", () => {
 		expect(topicInputs.inputs.every((row) => row.status === "read")).toBe(true);
 	});
 
+	it("archives one read and saves three new items on the next JST day", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "芸術", "色彩");
+		const readId = "00000000-0000-4000-b000-000000000085";
+		const createdAt = new Date().toISOString();
+		await insertInput({
+			id: readId,
+			userId: SEED.testUser.id,
+			topicId: topic.id,
+			title: "単独既読",
+			body: "本文",
+			status: "read",
+			readAt: createdAt,
+			createdAt,
+		});
+
+		mockDailyInputAi(VALID_INPUTS_JSON);
+		await consumeDailyInputMessage({
+			topicId: topic.id,
+			userId: SEED.testUser.id,
+			jstDate: jstOffsetDays(1),
+		});
+
+		const archiveRes = await workerFetch(
+			new Request("http://example.com/api/daily-inputs?status=read", {
+				headers: { cookie },
+			}),
+		);
+		const archiveBody = (await archiveRes.json()) as { inputs: Array<{ id: string }> };
+		expect(archiveBody.inputs.some((row) => row.id === readId)).toBe(true);
+
+		const topicInputsRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
+				headers: { cookie },
+			}),
+		);
+		const topicInputs = (await topicInputsRes.json()) as {
+			inputs: Array<{ status: string }>;
+		};
+		expect(topicInputs.inputs).toHaveLength(3);
+		expect(topicInputs.inputs.every((row) => row.status === "unread")).toBe(true);
+	});
+
 	it("archives a mixed set and saves three new items on the next JST day", async () => {
 		const { cookie } = await loginUser();
 		const topic = await createTopic(cookie, "情報", "検索のコツ");
