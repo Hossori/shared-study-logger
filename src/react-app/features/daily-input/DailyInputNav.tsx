@@ -2,15 +2,14 @@ import { NavLink } from "react-router";
 import { cn } from "@/lib/utils";
 
 const links = [
-  { to: "/tips", label: "今日", end: true },
-  { to: "/tips/archive", label: "アーカイブ", end: true },
-  { to: "/tips/saved", label: "保存済み", end: true },
-  { to: "/tips/prompts", label: "prompt 管理", end: true },
+  { to: "/daily-input", label: "トピック", end: true },
+  { to: "/daily-input/saved", label: "保存済み", end: false },
+  { to: "/daily-input/archive", label: "アーカイブ", end: true },
 ] as const;
 
-export default function TipsNav() {
+export default function DailyInputNav() {
   return (
-    <nav aria-label="tips 画面" className="flex flex-wrap gap-2">
+    <nav aria-label="デイリーインプット" className="flex flex-wrap gap-2">
       {links.map((link) => (
         <NavLink
           key={link.to}

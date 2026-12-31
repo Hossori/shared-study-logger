@@ -672,26 +672,32 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
-  /api/tip-prompts:
+  /api/daily-input/topics:
     get:
-      operationId: getTipPrompts
-      summary: 有効な tip prompt 一覧
+      operationId: getDailyInputTopics
+      summary: 有効なデイリーインプットトピック一覧
       security:
         - session: []
       parameters:
         - $ref: "#/components/parameters/XClientApiVersion"
+        - name: includeDisabledWithSaved
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ["1"]
       responses:
         "200":
-          description: 有効な prompt 一覧
+          description: トピック一覧
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/TipPromptsResponse"
+                $ref: "#/components/schemas/DailyInputTopicsResponse"
         default:
           $ref: "#/components/responses/Error"
     post:
-      operationId: postTipPrompt
-      summary: tip prompt 作成
+      operationId: postDailyInputTopic
+      summary: トピック作成
       security:
         - session: []
       parameters:
@@ -701,49 +707,66 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateTipPromptRequest"
+              $ref: "#/components/schemas/CreateDailyInputTopicRequest"
       responses:
         "201":
-          description: 作成した prompt
+          description: 作成したトピック
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/TipPromptResponse"
+                $ref: "#/components/schemas/DailyInputTopicResponse"
         default:
           $ref: "#/components/responses/Error"
 
-  /api/tip-prompts/{promptId}:
-    patch:
-      operationId: patchTipPrompt
-      summary: tip prompt 更新
+  /api/daily-input/topics/{topicId}:
+    get:
+      operationId: getDailyInputTopic
+      summary: トピック取得
       security:
         - session: []
       parameters:
         - $ref: "#/components/parameters/XClientApiVersion"
-        - $ref: "#/components/parameters/promptId"
+        - $ref: "#/components/parameters/topicId"
+      responses:
+        "200":
+          description: トピック
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyInputTopicResponse"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: patchDailyInputTopic
+      summary: トピック更新
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+        - $ref: "#/components/parameters/topicId"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/UpdateTipPromptRequest"
+              $ref: "#/components/schemas/UpdateDailyInputTopicRequest"
       responses:
         "200":
-          description: 更新した prompt
+          description: 更新したトピック
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/TipPromptResponse"
+                $ref: "#/components/schemas/DailyInputTopicResponse"
         default:
           $ref: "#/components/responses/Error"
     delete:
-      operationId: deleteTipPrompt
-      summary: tip prompt の無効化
+      operationId: deleteDailyInputTopic
+      summary: トピックの無効化
       security:
         - session: []
       parameters:
         - $ref: "#/components/parameters/XClientApiVersion"
-        - $ref: "#/components/parameters/promptId"
+        - $ref: "#/components/parameters/topicId"
       responses:
         "200":
           description: 無効化成功
@@ -754,15 +777,15 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
-  /api/tip-prompts/{promptId}/retry:
+  /api/daily-input/topics/{topicId}/retry:
     post:
-      operationId: postTipPromptRetry
-      summary: tip 生成の再試行
+      operationId: postDailyInputTopicRetry
+      summary: 生成の再試行
       security:
         - session: []
       parameters:
         - $ref: "#/components/parameters/XClientApiVersion"
-        - $ref: "#/components/parameters/promptId"
+        - $ref: "#/components/parameters/topicId"
       responses:
         "200":
           description: 再試行を Queue に積んだ
@@ -773,10 +796,29 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
-  /api/tips:
+  /api/daily-input/topics/{topicId}/inputs:
     get:
-      operationId: getTips
-      summary: daily tips 一覧
+      operationId: getDailyInputTopicInputs
+      summary: トピックの現行セット
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+        - $ref: "#/components/parameters/topicId"
+      responses:
+        "200":
+          description: 現行セット
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyInputsResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/daily-inputs:
+    get:
+      operationId: getDailyInputs
+      summary: デイリーインプット生成物一覧
       security:
         - session: []
       parameters:
@@ -785,74 +827,78 @@ paths:
           in: query
           required: true
           schema:
-            $ref: "#/components/schemas/DailyTipStatus"
+            $ref: "#/components/schemas/DailyInputStatus"
+        - name: topicId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ResourceId"
       responses:
         "200":
-          description: tips 一覧
+          description: 生成物一覧
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/DailyTipsResponse"
+                $ref: "#/components/schemas/DailyInputsResponse"
         default:
           $ref: "#/components/responses/Error"
 
-  /api/tips/{tipId}/read:
+  /api/daily-inputs/{inputId}/read:
     post:
-      operationId: postTipRead
-      summary: tip を既読にする
+      operationId: postDailyInputRead
+      summary: 生成物を既読にする
       security:
         - session: []
       parameters:
         - $ref: "#/components/parameters/XClientApiVersion"
-        - $ref: "#/components/parameters/tipId"
+        - $ref: "#/components/parameters/inputId"
       responses:
         "200":
-          description: 既読にした tip
+          description: 既読にした生成物
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/DailyTipResponse"
+                $ref: "#/components/schemas/DailyInputResponse"
         default:
           $ref: "#/components/responses/Error"
 
-  /api/tips/{tipId}/save:
+  /api/daily-inputs/{inputId}/save:
     post:
-      operationId: postTipSave
-      summary: tip を保存する
+      operationId: postDailyInputSave
+      summary: 生成物を保存する
       security:
         - session: []
       parameters:
         - $ref: "#/components/parameters/XClientApiVersion"
-        - $ref: "#/components/parameters/tipId"
+        - $ref: "#/components/parameters/inputId"
       responses:
         "200":
-          description: 保存した tip
+          description: 保存した生成物
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/DailyTipResponse"
+                $ref: "#/components/schemas/DailyInputResponse"
         default:
           $ref: "#/components/responses/Error"
 
-  /api/tips/{tipId}/unsave:
+  /api/daily-inputs/{inputId}/unsave:
     post:
-      operationId: postTipUnsave
-      summary: tip の保存を解除する
+      operationId: postDailyInputUnsave
+      summary: 生成物の保存を解除する
       security:
         - session: []
       parameters:
         - $ref: "#/components/parameters/XClientApiVersion"
-        - $ref: "#/components/parameters/tipId"
+        - $ref: "#/components/parameters/inputId"
       responses:
         "200":
-          description: 保存解除した tip
+          description: 保存解除した生成物
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/DailyTipResponse"
+                $ref: "#/components/schemas/DailyInputResponse"
         default:
           $ref: "#/components/responses/Error"
-
 components:
   securitySchemes:
     session:
@@ -898,14 +944,14 @@ components:
       required: true
       schema:
         $ref: "#/components/schemas/ResourceId"
-    promptId:
-      name: promptId
+    topicId:
+      name: topicId
       in: path
       required: true
       schema:
         $ref: "#/components/schemas/ResourceId"
-    tipId:
-      name: tipId
+    inputId:
+      name: inputId
       in: path
       required: true
       schema:
@@ -1541,21 +1587,21 @@ components:
         enabled:
           type: boolean
 
-    DailyTipStatus:
+    DailyInputStatus:
       type: string
       enum:
         - unread
         - read
         - saved
 
-    TipPrompt:
+    DailyInputTopic:
       type: object
       required:
         - id
         - title
-        - prompt
+        - content
         - enabled
-        - unreadCount
+        - currentCount
         - lockedToday
         - canRetry
         - createdAt
@@ -1565,11 +1611,11 @@ components:
           $ref: "#/components/schemas/ResourceId"
         title:
           type: string
-        prompt:
+        content:
           type: string
         enabled:
           type: boolean
-        unreadCount:
+        currentCount:
           type: integer
           minimum: 0
         lockedToday:
@@ -1581,75 +1627,80 @@ components:
         updatedAt:
           $ref: "#/components/schemas/Timestamp"
 
-    TipPromptResponse:
+    DailyInputTopicResponse:
       type: object
       required:
-        - prompt
+        - topic
       properties:
-        prompt:
-          $ref: "#/components/schemas/TipPrompt"
+        topic:
+          $ref: "#/components/schemas/DailyInputTopic"
 
-    TipPromptsResponse:
+    DailyInputTopicsResponse:
       type: object
       required:
-        - prompts
+        - topics
       properties:
-        prompts:
+        topics:
           type: array
           items:
-            $ref: "#/components/schemas/TipPrompt"
+            $ref: "#/components/schemas/DailyInputTopic"
 
-    CreateTipPromptRequest:
+    CreateDailyInputTopicRequest:
       type: object
       required:
         - title
-        - prompt
+        - content
       properties:
         title:
           type: string
           minLength: 1
           maxLength: 160
-        prompt:
+        content:
           type: string
           minLength: 1
           maxLength: 2000
 
-    UpdateTipPromptRequest:
+    UpdateDailyInputTopicRequest:
       type: object
       properties:
         title:
           type: string
           minLength: 1
           maxLength: 160
-        prompt:
+        content:
           type: string
           minLength: 1
           maxLength: 2000
 
-    DailyTip:
+    DailyInput:
       type: object
       required:
         - id
-        - promptId
+        - topicId
+        - topicTitle
         - title
         - body
         - status
         - readAt
         - savedAt
+        - archivedAt
         - createdAt
       properties:
         id:
           $ref: "#/components/schemas/ResourceId"
-        promptId:
+        topicId:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/ResourceId"
+        topicTitle:
+          nullable: true
+          type: string
         title:
           type: string
         body:
           type: string
         status:
-          $ref: "#/components/schemas/DailyTipStatus"
+          $ref: "#/components/schemas/DailyInputStatus"
         readAt:
           nullable: true
           allOf:
@@ -1658,23 +1709,27 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/Timestamp"
+        archivedAt:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Timestamp"
         createdAt:
           $ref: "#/components/schemas/Timestamp"
 
-    DailyTipResponse:
+    DailyInputResponse:
       type: object
       required:
-        - tip
+        - input
       properties:
-        tip:
-          $ref: "#/components/schemas/DailyTip"
+        input:
+          $ref: "#/components/schemas/DailyInput"
 
-    DailyTipsResponse:
+    DailyInputsResponse:
       type: object
       required:
-        - tips
+        - inputs
       properties:
-        tips:
+        inputs:
           type: array
           items:
-            $ref: "#/components/schemas/DailyTip"
+            $ref: "#/components/schemas/DailyInput"

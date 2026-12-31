@@ -1,0 +1,42 @@
+-- Migration number: 0019 	 2026-12-29T00:00:00.000Z
+-- ログインユーザー本人向けデイリーインプット（トピック / 生成物 / 日次生成ロック）
+
+CREATE TABLE daily_input_topics (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX idx_daily_input_topics_user_id_enabled
+  ON daily_input_topics (user_id, enabled);
+
+CREATE TABLE daily_inputs (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  topic_id TEXT REFERENCES daily_input_topics (id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('unread', 'read', 'saved')),
+  read_at TEXT,
+  saved_at TEXT,
+  archived_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX idx_daily_inputs_user_id_status_created_at
+  ON daily_inputs (user_id, status, created_at DESC);
+CREATE INDEX idx_daily_inputs_topic_id_status
+  ON daily_inputs (topic_id, status);
+CREATE INDEX idx_daily_inputs_status_archived_at
+  ON daily_inputs (status, archived_at);
+
+CREATE TABLE daily_input_generation_locks (
+  topic_id TEXT NOT NULL REFERENCES daily_input_topics (id) ON DELETE CASCADE,
+  jst_date TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (topic_id, jst_date)
+);

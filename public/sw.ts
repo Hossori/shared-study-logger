@@ -106,7 +106,7 @@ self.addEventListener("message", (event) => {
 
 const DEFAULT_PUSH_TITLE = "学習記録シェア";
 
-/** daily tips 通知の置換用 tag。`data.tag` が `daily-tips:` で始まるときだけ使う。 */
+/** デイリーインプット通知の置換用 tag。`data.tag` が `daily-input:` で始まるときだけ使う。 */
 function getDailyTipsNotificationTag(
   data: Record<string, unknown> | undefined,
 ): string | undefined {
@@ -114,7 +114,7 @@ function getDailyTipsNotificationTag(
   if (typeof tag !== "string") {
     return undefined;
   }
-  if (!tag.startsWith("daily-tips:") || tag.length > 160) {
+  if (!tag.startsWith("daily-input:") || tag.length > 160) {
     return undefined;
   }
   return tag;

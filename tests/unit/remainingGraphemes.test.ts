@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   remainingGraphemes,
   remainingGraphemesLabel,
-} from "../../src/react-app/features/tips/remainingGraphemes";
+} from "../../src/react-app/features/daily-input/remainingGraphemes";
 
 describe("remainingGraphemes", () => {
   it("counts grapheme clusters rather than UTF-16 length", () => {

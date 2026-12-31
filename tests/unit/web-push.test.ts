@@ -62,15 +62,18 @@ describe("resolveNotificationClickPath", () => {
   });
 
   it("accepts a same-origin path and same-origin absolute URL", () => {
-    expect(resolveNotificationClickPath({ url: "/tips" }, origin)).toBe(
-      "/tips",
-    );
     expect(
       resolveNotificationClickPath(
-        { url: "https://study.example/tips/archive?x=1#top" },
+        { url: "/daily-input/topics/abc" },
         origin,
       ),
-    ).toBe("/tips/archive?x=1#top");
+    ).toBe("/daily-input/topics/abc");
+    expect(
+      resolveNotificationClickPath(
+        { url: "https://study.example/daily-input/archive?x=1#top" },
+        origin,
+      ),
+    ).toBe("/daily-input/archive?x=1#top");
   });
 
   it("rejects cross-origin, protocol-relative, and unsafe URLs", () => {

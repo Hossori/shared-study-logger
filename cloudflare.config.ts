@@ -27,11 +27,11 @@ export default defineConfig((ctx) => {
 					},
 					triggers: [
 						triggers.queue({
-							deadLetterQueue: "daily-tips-preview-dlq",
+							deadLetterQueue: "daily-input-preview-dlq",
 							maxBatchSize: 1,
 							maxBatchTimeout: 5,
 							maxRetries: 3,
-							name: "daily-tips-preview",
+							name: "daily-input-preview",
 						}),
 					],
 					env: {
@@ -43,10 +43,10 @@ export default defineConfig((ctx) => {
 							id: "d3ec52361c2d4305b82010fad748b50e",
 						}),
 						AI: bindings.ai(),
-						TIPS_QUEUE: bindings.queue({
-							name: "daily-tips-preview",
+						DAILY_INPUT_QUEUE: bindings.queue({
+							name: "daily-input-preview",
 						}),
-						TIPS_MODEL: bindings.text("@cf/google/gemma-4-26b-a4b-it"),
+						DAILY_INPUT_MODEL: bindings.text("@cf/google/gemma-4-26b-a4b-it"),
 						VAPID_PUBLIC_KEY: bindings.secret(),
 						VAPID_PRIVATE_KEY: bindings.secret(),
 						VAPID_ADMIN_CONTACT: bindings.secret(),
@@ -72,7 +72,7 @@ export default defineConfig((ctx) => {
 							maxBatchSize: 1,
 							maxBatchTimeout: 1,
 							maxRetries: 0,
-							name: "daily-tips-test",
+							name: "daily-input-test",
 						}),
 					],
 					env: {
@@ -86,10 +86,10 @@ export default defineConfig((ctx) => {
 						PUSH_QUEUE: bindings.queue({
 							name: "push-notifications-test",
 						}),
-						TIPS_QUEUE: bindings.queue({
-							name: "daily-tips-test",
+						DAILY_INPUT_QUEUE: bindings.queue({
+							name: "daily-input-test",
 						}),
-						TIPS_MODEL: bindings.text("@cf/google/gemma-4-26b-a4b-it"),
+						DAILY_INPUT_MODEL: bindings.text("@cf/google/gemma-4-26b-a4b-it"),
 						VAPID_PUBLIC_KEY: bindings.secret(),
 						VAPID_PRIVATE_KEY: bindings.secret(),
 						VAPID_ADMIN_CONTACT: bindings.secret(),
@@ -119,11 +119,11 @@ export default defineConfig((ctx) => {
 							name: "push-notifications",
 						}),
 						triggers.queue({
-							deadLetterQueue: "daily-tips-dlq",
+							deadLetterQueue: "daily-input-dlq",
 							maxBatchSize: 1,
 							maxBatchTimeout: 5,
 							maxRetries: 3,
-							name: "daily-tips",
+							name: "daily-input",
 						}),
 					],
 					env: {
@@ -137,10 +137,10 @@ export default defineConfig((ctx) => {
 						PUSH_QUEUE: bindings.queue({
 							name: "push-notifications",
 						}),
-						TIPS_QUEUE: bindings.queue({
-							name: "daily-tips",
+						DAILY_INPUT_QUEUE: bindings.queue({
+							name: "daily-input",
 						}),
-						TIPS_MODEL: bindings.text("@cf/google/gemma-4-26b-a4b-it"),
+						DAILY_INPUT_MODEL: bindings.text("@cf/google/gemma-4-26b-a4b-it"),
 						VAPID_PUBLIC_KEY: bindings.secret(),
 						VAPID_PRIVATE_KEY: bindings.secret(),
 						VAPID_ADMIN_CONTACT: bindings.secret(),
@@ -170,11 +170,11 @@ export default defineConfig((ctx) => {
 							name: "push-notifications",
 						}),
 						triggers.queue({
-							deadLetterQueue: "daily-tips-dlq",
+							deadLetterQueue: "daily-input-dlq",
 							maxBatchSize: 1,
 							maxBatchTimeout: 5,
 							maxRetries: 3,
-							name: "daily-tips",
+							name: "daily-input",
 						}),
 						triggers.scheduled({ schedule: "0 21 * * *" }),
 					],
@@ -192,10 +192,10 @@ export default defineConfig((ctx) => {
 						PUSH_QUEUE: bindings.queue({
 							name: "push-notifications",
 						}),
-						TIPS_QUEUE: bindings.queue({
-							name: "daily-tips",
+						DAILY_INPUT_QUEUE: bindings.queue({
+							name: "daily-input",
 						}),
-						TIPS_MODEL: bindings.text("@cf/google/gemma-4-26b-a4b-it"),
+						DAILY_INPUT_MODEL: bindings.text("@cf/google/gemma-4-26b-a4b-it"),
 						VAPID_PUBLIC_KEY: bindings.secret(),
 						VAPID_PRIVATE_KEY: bindings.secret(),
 						VAPID_ADMIN_CONTACT: bindings.secret(),

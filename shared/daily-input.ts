@@ -1,5 +1,5 @@
 /**
- * Daily tips の文字数・URL・重複・JST 日付・生成 JSON 検証。
+ * デイリーインプット の文字数・URL・重複・JST 日付・生成 JSON 検証。
  * Worker とフォームが同じ規則を使うための純関数。
  */
 import { z } from "zod";
@@ -7,19 +7,19 @@ import { countGraphemeClusters } from "./grapheme";
 
 export { countGraphemeClusters } from "./grapheme";
 
-export const TIPS_PROMPT_TITLE_MIN_GRAPHEMES = 1;
-export const TIPS_PROMPT_TITLE_MAX_GRAPHEMES = 40;
-export const TIPS_PROMPT_BODY_MIN_GRAPHEMES = 1;
-export const TIPS_PROMPT_BODY_MAX_GRAPHEMES = 500;
+export const DAILY_INPUT_TOPIC_TITLE_MIN_GRAPHEMES = 1;
+export const DAILY_INPUT_TOPIC_TITLE_MAX_GRAPHEMES = 40;
+export const DAILY_INPUT_TOPIC_BODY_MIN_GRAPHEMES = 1;
+export const DAILY_INPUT_TOPIC_BODY_MAX_GRAPHEMES = 500;
 
-export const TIPS_GENERATED_TITLE_MIN_GRAPHEMES = 1;
-export const TIPS_GENERATED_TITLE_MAX_GRAPHEMES = 40;
-export const TIPS_GENERATED_BODY_MIN_GRAPHEMES_EXCLUDING_URLS = 1;
-export const TIPS_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS = 160;
-export const TIPS_GENERATED_BODY_MAX_GRAPHEMES_INCLUDING_URLS = 400;
-export const TIPS_GENERATED_URL_MAX_COUNT = 2;
+export const DAILY_INPUT_GENERATED_TITLE_MIN_GRAPHEMES = 1;
+export const DAILY_INPUT_GENERATED_TITLE_MAX_GRAPHEMES = 40;
+export const DAILY_INPUT_GENERATED_BODY_MIN_GRAPHEMES_EXCLUDING_URLS = 1;
+export const DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS = 160;
+export const DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_INCLUDING_URLS = 400;
+export const DAILY_INPUT_GENERATED_URL_MAX_COUNT = 2;
 
-export const TIPS_TIME_ZONE = "Asia/Tokyo";
+export const DAILY_INPUT_TIME_ZONE = "Asia/Tokyo";
 
 /** URL 末尾から除く約物。計画の `.,)、」`。 */
 const URL_TRAILING_PUNCTUATION = new Set([".", ",", ")", "、", "」"]);
@@ -28,27 +28,27 @@ const HTTP_URL_PATTERN = /https?:\/\/[^\s]+/gi;
 const SCHEME_URL_PATTERN = /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s]+/g;
 
 const jstDateFormatter = new Intl.DateTimeFormat("en-CA", {
-  timeZone: TIPS_TIME_ZONE,
+  timeZone: DAILY_INPUT_TIME_ZONE,
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
 });
 
-export type GeneratedTip = {
+export type GeneratedInputItem = {
   title: string;
   body: string;
 };
 
-export type GeneratedTipsParseResult =
-  { ok: true; tips: GeneratedTip[] } | { ok: false };
+export type GeneratedInputItemsParseResult =
+  { ok: true; tips: GeneratedInputItem[] } | { ok: false };
 
-export const GeneratedTipSchema = z.object({
+export const GeneratedInputItemSchema = z.object({
   title: z.string(),
   body: z.string(),
 });
 
-export const GeneratedTipsPayloadSchema = z.object({
-  tips: z.array(GeneratedTipSchema),
+export const GeneratedInputItemsPayloadSchema = z.object({
+  tips: z.array(GeneratedInputItemSchema),
 });
 
 function trimUrlTrailingPunctuation(raw: string): string {
@@ -115,7 +115,7 @@ export function isGraphemeCountInRange(
 /**
  * 重複判定用の正規化。NFKC、trim、連続空白の圧縮、ASCII の小文字化。
  */
-export function normalizeTipText(text: string): string {
+export function normalizeInputText(text: string): string {
   return text
     .normalize("NFKC")
     .trim()
@@ -124,20 +124,20 @@ export function normalizeTipText(text: string): string {
 }
 
 /** 本文は URL を除いてから正規化する。 */
-export function normalizeTipBodyForDuplicate(body: string): string {
-  return normalizeTipText(stripHttpUrls(body));
+export function normalizeInputBodyForDuplicate(body: string): string {
+  return normalizeInputText(stripHttpUrls(body));
 }
 
-export function isDuplicateGeneratedTip(
-  candidate: GeneratedTip,
-  existing: readonly GeneratedTip[],
+export function isDuplicateGeneratedInputItem(
+  candidate: GeneratedInputItem,
+  existing: readonly GeneratedInputItem[],
 ): boolean {
-  const title = normalizeTipText(candidate.title);
-  const body = normalizeTipBodyForDuplicate(candidate.body);
+  const title = normalizeInputText(candidate.title);
+  const body = normalizeInputBodyForDuplicate(candidate.body);
   return existing.some((tip) => {
     return (
-      normalizeTipText(tip.title) === title ||
-      normalizeTipBodyForDuplicate(tip.body) === body
+      normalizeInputText(tip.title) === title ||
+      normalizeInputBodyForDuplicate(tip.body) === body
     );
   });
 }
@@ -175,9 +175,9 @@ function extractJsonCandidate(content: string): string | null {
 }
 
 /** モデル本文から JSON を取り出し、`{ tips: [{ title, body }] }` として検証する。 */
-export function parseGeneratedTipsJson(
+export function parseGeneratedInputItemsJson(
   content: string,
-): GeneratedTipsParseResult {
+): GeneratedInputItemsParseResult {
   const candidate = extractJsonCandidate(content);
   if (candidate === null) {
     return { ok: false };
@@ -190,7 +190,7 @@ export function parseGeneratedTipsJson(
     return { ok: false };
   }
 
-  const result = GeneratedTipsPayloadSchema.safeParse(parsed);
+  const result = GeneratedInputItemsPayloadSchema.safeParse(parsed);
   if (!result.success) {
     return { ok: false };
   }
@@ -198,7 +198,7 @@ export function parseGeneratedTipsJson(
   return { ok: true, tips: result.data.tips };
 }
 
-function generatedTipContainsDisallowedUrl(tip: GeneratedTip): boolean {
+function generatedTipContainsDisallowedUrl(tip: GeneratedInputItem): boolean {
   return (
     extractDisallowedSchemeUrls(tip.title).length > 0 ||
     extractDisallowedSchemeUrls(tip.body).length > 0
@@ -206,7 +206,9 @@ function generatedTipContainsDisallowedUrl(tip: GeneratedTip): boolean {
 }
 
 /** 生成 tip 1 件が文字数・URL 規則を満たすか。 */
-export function isGeneratedTipWithinLimits(tip: GeneratedTip): boolean {
+export function isGeneratedInputItemWithinLimits(
+  tip: GeneratedInputItem,
+): boolean {
   if (generatedTipContainsDisallowedUrl(tip)) {
     return false;
   }
@@ -218,29 +220,31 @@ export function isGeneratedTipWithinLimits(tip: GeneratedTip): boolean {
   if (
     !isGraphemeCountInRange(
       tip.title,
-      TIPS_GENERATED_TITLE_MIN_GRAPHEMES,
-      TIPS_GENERATED_TITLE_MAX_GRAPHEMES,
+      DAILY_INPUT_GENERATED_TITLE_MIN_GRAPHEMES,
+      DAILY_INPUT_GENERATED_TITLE_MAX_GRAPHEMES,
     )
   ) {
     return false;
   }
 
   const bodyUrls = extractHttpUrls(tip.body);
-  if (bodyUrls.length > TIPS_GENERATED_URL_MAX_COUNT) {
+  if (bodyUrls.length > DAILY_INPUT_GENERATED_URL_MAX_COUNT) {
     return false;
   }
 
   const bodyCountExcludingUrls = countGraphemeClustersExcludingUrls(tip.body);
   if (
-    bodyCountExcludingUrls < TIPS_GENERATED_BODY_MIN_GRAPHEMES_EXCLUDING_URLS ||
-    bodyCountExcludingUrls > TIPS_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS
+    bodyCountExcludingUrls <
+      DAILY_INPUT_GENERATED_BODY_MIN_GRAPHEMES_EXCLUDING_URLS ||
+    bodyCountExcludingUrls >
+      DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS
   ) {
     return false;
   }
 
   if (
     countGraphemeClusters(tip.body) >
-    TIPS_GENERATED_BODY_MAX_GRAPHEMES_INCLUDING_URLS
+    DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_INCLUDING_URLS
   ) {
     return false;
   }
@@ -252,20 +256,20 @@ export function isGeneratedTipWithinLimits(tip: GeneratedTip): boolean {
  * 上限超過・URL 不正・重複を除いた生成 tips を返す。
  * 同一バッチでは先に現れた件を残す。
  */
-export function selectSavableGeneratedTips(
-  tips: readonly GeneratedTip[],
-  existingTips: readonly GeneratedTip[],
-): GeneratedTip[] {
-  const accepted: GeneratedTip[] = [];
+export function selectSavableGeneratedInputItems(
+  tips: readonly GeneratedInputItem[],
+  existingTips: readonly GeneratedInputItem[],
+): GeneratedInputItem[] {
+  const accepted: GeneratedInputItem[] = [];
 
   for (const tip of tips) {
-    if (!isGeneratedTipWithinLimits(tip)) {
+    if (!isGeneratedInputItemWithinLimits(tip)) {
       continue;
     }
-    if (isDuplicateGeneratedTip(tip, existingTips)) {
+    if (isDuplicateGeneratedInputItem(tip, existingTips)) {
       continue;
     }
-    if (isDuplicateGeneratedTip(tip, accepted)) {
+    if (isDuplicateGeneratedInputItem(tip, accepted)) {
       continue;
     }
     accepted.push(tip);
@@ -278,13 +282,13 @@ export function selectSavableGeneratedTips(
  * モデル本文を検証し、保存してよい tips だけを返す。
  * JSON が欠けている・形が違うときは空配列。
  */
-export function validateGeneratedTipsContent(
+export function validateGeneratedInputItemsContent(
   content: string,
-  existingTips: readonly GeneratedTip[] = [],
-): GeneratedTip[] {
-  const parsed = parseGeneratedTipsJson(content);
+  existingTips: readonly GeneratedInputItem[] = [],
+): GeneratedInputItem[] {
+  const parsed = parseGeneratedInputItemsJson(content);
   if (!parsed.ok) {
     return [];
   }
-  return selectSavableGeneratedTips(parsed.tips, existingTips);
+  return selectSavableGeneratedInputItems(parsed.tips, existingTips);
 }

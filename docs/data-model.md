@@ -15,10 +15,10 @@ erDiagram
   study_records ||--o{ record_reactions : has
   users ||--o{ push_subscriptions : registers
   users ||--o{ app_notifications : creates
-  users ||--o{ tip_prompts : owns
-  users ||--o{ daily_tips : owns
-  tip_prompts ||--o{ daily_tips : generates
-  tip_prompts ||--o{ tip_generation_locks : locks
+  users ||--o{ daily_input_topics : owns
+  users ||--o{ daily_inputs : owns
+  daily_input_topics ||--o{ daily_inputs : generates
+  daily_input_topics ||--o{ daily_input_generation_locks : locks
 
   users {
     string id PK
@@ -80,7 +80,7 @@ erDiagram
     string created_at
     string updated_at
   }
-  tip_prompts {
+  daily_input_topics {
     string id PK
     string user_id FK
     string title
@@ -89,7 +89,7 @@ erDiagram
     string created_at
     string updated_at
   }
-  daily_tips {
+  daily_inputs {
     string id PK
     string user_id FK
     string prompt_id FK "NULL可。ON DELETE SET NULL"
@@ -100,7 +100,7 @@ erDiagram
     string saved_at "NULL可"
     string created_at
   }
-  tip_generation_locks {
+  daily_input_generation_locks {
     string prompt_id PK,FK
     string jst_date PK "Asia/Tokyo の YYYY-MM-DD"
     string created_at
@@ -127,8 +127,8 @@ erDiagram
   `GET /api/notifications` で全ユーザーに返す。CRUD は ADMIN のみ。
   本文に `[表示名](https://example.com)` を埋め込むとユーザー画面でリンクになる（`[]` が空なら URL をそのまま表示。http/https のみ）。
 - セッションは D1 ではなく **Cloudflare Workers KV**（`SESSIONS` バインディング）に保存する（`session:{token}` → `{ userId, expiresAt, sessionVersion }`）。`sessionVersion` は `users.session_version` と一致しないと無効。
-- インデックス: `group_members(user_id)`、`study_records(group_id, datetime(study_datetime, '+' || COALESCE(duration_minutes, 0) || ' minutes') DESC, id DESC)`（`idx_study_records_group_sort`。終了時刻でのカーソルページネーション用）、`study_records(user_id)`、`record_reactions(record_id)`、`push_subscriptions(user_id)`、`app_notifications(enabled, created_at DESC)`、`tip_prompts(user_id, enabled)`、`daily_tips(user_id, status, created_at DESC)`、`daily_tips(prompt_id, status)`、`daily_tips(status, read_at)`。
-- `tip_prompts` / `daily_tips` / `tip_generation_locks` はログインユーザー本人向け daily tips。画面の削除は `tip_prompts.enabled = 0`。`daily_tips.prompt_id` は将来の物理削除に備え `ON DELETE SET NULL`。ユーザー削除時は `tip_prompts` と `daily_tips` が CASCADE。ロックは生成成功時だけ入り、主キーは `(prompt_id, jst_date)`。契約は [features/tips.md](features/tips.md)。
+- インデックス: `group_members(user_id)`、`study_records(group_id, datetime(study_datetime, '+' || COALESCE(duration_minutes, 0) || ' minutes') DESC, id DESC)`（`idx_study_records_group_sort`。終了時刻でのカーソルページネーション用）、`study_records(user_id)`、`record_reactions(record_id)`、`push_subscriptions(user_id)`、`app_notifications(enabled, created_at DESC)`、`daily_input_topics(user_id, enabled)`、`daily_inputs(user_id, status, created_at DESC)`、`daily_inputs(prompt_id, status)`、`daily_inputs(status, read_at)`。
+- `daily_input_topics` / `daily_inputs` / `daily_input_generation_locks` はログインユーザー本人向け デイリーインプット。画面の削除は `daily_input_topics.enabled = 0`。`daily_inputs.prompt_id` は将来の物理削除に備え `ON DELETE SET NULL`。ユーザー削除時は `daily_input_topics` と `daily_inputs` が CASCADE。ロックは生成成功時だけ入り、主キーは `(prompt_id, jst_date)`。契約は [features/daily-input.md](features/daily-input.md)。
 - `record_reactions` は学習記録へのスタンプ。同一ユーザーが同一記録に複数種類つけられる。同一ユーザー×同一スタンプは UNIQUE。記録削除時は CASCADE で消える。安定キーと表示絵文字の対応は `shared/schemas.ts` の `REACTION_STAMP_EMOJI`。
 - スキーマを変更する場合は `migrations/` に新しい番号のマイグレーションファイルを追加すること。適用済みの migration はすべて不変とし、変更したい場合も新しい番号の migration を追加する（既存の `0001_init.sql` は本番適用済みの可能性があるため直接編集しない）。
   新規 SQL を書くときの手順（CI の静的検査より先にここを満たす）:
@@ -151,7 +151,7 @@ erDiagram
   - `0016_duration_minutes_any_minute.sql`: `duration_minutes` を 1〜1439 の任意分に変更（`study_records` rebuild + `record_reactions` Detach / Reattach）。
   - `0017_user_session_version.sql`: `users.session_version`（DEFAULT 0）を追加。
   - `0018_user_password_iterations.sql`: `users.password_iterations`（DEFAULT 100000）を追加。
-  - `0019_daily_tips.sql`: `tip_prompts` / `daily_tips` / `tip_generation_locks` を追加。
+  - `0019_daily_inputs.sql`: `daily_input_topics` / `daily_inputs` / `daily_input_generation_locks` を追加。
 - 本番 D1 は SemVer タグ（`vX.Y.Z`）push 後の [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) の production release で、Time Travel の migration 前復旧ポイントを記録してから apply する。同じ job が migration 完了後に Worker をデプロイするため、Worker が新スキーマを先行して参照しない。`main` へのマージだけでは本番 D1 は更新されない。
 - rename / drop / NOT NULL 化などの破壊的変更は、旧 Worker と共存できる追加変更（expand）と旧スキーマを削除する変更（contract）を別リリースに分ける。Worker のロールバックでは D1 スキーマは戻らないため、必要時は release summary の Time Travel bookmark を使う。
 - **`0009`–`0012`:** リモート適用時に `record_reactions` を空にした既知事実。SQL は不変・再適用しない（本番適用済み・このパターンをコピー禁止）。

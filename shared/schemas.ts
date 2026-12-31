@@ -55,24 +55,24 @@ import {
   UserRole as UserRoleSchemaGen,
   UsersResponse as UsersResponseSchemaGen,
   VapidPublicKeyResponse as VapidPublicKeyResponseSchemaGen,
-  CreateTipPromptRequest as CreateTipPromptRequestGen,
-  DailyTip as DailyTipSchemaGen,
-  DailyTipResponse as DailyTipResponseSchemaGen,
-  DailyTipsResponse as DailyTipsResponseSchemaGen,
-  DailyTipStatus as DailyTipStatusSchemaGen,
-  GetTipsQueryParams as GetTipsQueryParamsGen,
-  TipPrompt as TipPromptSchemaGen,
-  TipPromptResponse as TipPromptResponseSchemaGen,
-  TipPromptsResponse as TipPromptsResponseSchemaGen,
-  UpdateTipPromptRequest as UpdateTipPromptRequestGen,
+  CreateDailyInputTopicRequest as CreateDailyInputTopicRequestGen,
+  DailyInput as DailyInputSchemaGen,
+  DailyInputResponse as DailyInputResponseSchemaGen,
+  DailyInputsResponse as DailyInputsResponseSchemaGen,
+  DailyInputStatus as DailyInputStatusSchemaGen,
+  DailyInputTopic as DailyInputTopicSchemaGen,
+  DailyInputTopicResponse as DailyInputTopicResponseSchemaGen,
+  DailyInputTopicsResponse as DailyInputTopicsResponseSchemaGen,
+  GetDailyInputsQueryParams as GetDailyInputsQueryParamsGen,
+  UpdateDailyInputTopicRequest as UpdateDailyInputTopicRequestGen,
 } from "./generated/api.zod";
 import {
   isGraphemeCountInRange,
-  TIPS_PROMPT_BODY_MAX_GRAPHEMES,
-  TIPS_PROMPT_BODY_MIN_GRAPHEMES,
-  TIPS_PROMPT_TITLE_MAX_GRAPHEMES,
-  TIPS_PROMPT_TITLE_MIN_GRAPHEMES,
-} from "./tips";
+  DAILY_INPUT_TOPIC_BODY_MAX_GRAPHEMES,
+  DAILY_INPUT_TOPIC_BODY_MIN_GRAPHEMES,
+  DAILY_INPUT_TOPIC_TITLE_MAX_GRAPHEMES,
+  DAILY_INPUT_TOPIC_TITLE_MIN_GRAPHEMES,
+} from "./daily-input";
 
 export {
   AVATAR_KEYS,
@@ -373,26 +373,30 @@ export type UpdateInAppNotificationRequest = z.infer<
   typeof UpdateInAppNotificationRequestSchema
 >;
 
-// ---- Daily tips -------------------------------------------------------------
+// ---- デイリーインプット -----------------------------------------------------
 
-export const DailyTipStatusSchema = DailyTipStatusSchemaGen;
-export type DailyTipStatus = z.infer<typeof DailyTipStatusSchema>;
+export const DailyInputStatusSchema = DailyInputStatusSchemaGen;
+export type DailyInputStatus = z.infer<typeof DailyInputStatusSchema>;
 
-export const TipPromptSchema = TipPromptSchemaGen;
-export type TipPrompt = z.infer<typeof TipPromptSchema>;
+export const DailyInputTopicSchema = DailyInputTopicSchemaGen;
+export type DailyInputTopic = z.infer<typeof DailyInputTopicSchema>;
 
-export const TipPromptResponseSchema = TipPromptResponseSchemaGen;
-export type TipPromptResponse = z.infer<typeof TipPromptResponseSchema>;
+export const DailyInputTopicResponseSchema = DailyInputTopicResponseSchemaGen;
+export type DailyInputTopicResponse = z.infer<
+  typeof DailyInputTopicResponseSchema
+>;
 
-export const TipPromptsResponseSchema = TipPromptsResponseSchemaGen;
-export type TipPromptsResponse = z.infer<typeof TipPromptsResponseSchema>;
+export const DailyInputTopicsResponseSchema = DailyInputTopicsResponseSchemaGen;
+export type DailyInputTopicsResponse = z.infer<
+  typeof DailyInputTopicsResponseSchema
+>;
 
-function refineTipPromptTitle(title: string, ctx: z.RefinementCtx): void {
+function refineTopicTitle(title: string, ctx: z.RefinementCtx): void {
   if (
     !isGraphemeCountInRange(
       title,
-      TIPS_PROMPT_TITLE_MIN_GRAPHEMES,
-      TIPS_PROMPT_TITLE_MAX_GRAPHEMES,
+      DAILY_INPUT_TOPIC_TITLE_MIN_GRAPHEMES,
+      DAILY_INPUT_TOPIC_TITLE_MAX_GRAPHEMES,
     )
   ) {
     ctx.addIssue({
@@ -403,64 +407,64 @@ function refineTipPromptTitle(title: string, ctx: z.RefinementCtx): void {
   }
 }
 
-function refineTipPromptBody(prompt: string, ctx: z.RefinementCtx): void {
+function refineTopicContent(content: string, ctx: z.RefinementCtx): void {
   if (
     !isGraphemeCountInRange(
-      prompt,
-      TIPS_PROMPT_BODY_MIN_GRAPHEMES,
-      TIPS_PROMPT_BODY_MAX_GRAPHEMES,
+      content,
+      DAILY_INPUT_TOPIC_BODY_MIN_GRAPHEMES,
+      DAILY_INPUT_TOPIC_BODY_MAX_GRAPHEMES,
     )
   ) {
     ctx.addIssue({
       code: "custom",
-      message: "prompt_grapheme_length",
-      path: ["prompt"],
+      message: "content_grapheme_length",
+      path: ["content"],
     });
   }
 }
 
-/** POST /api/tip-prompts — 題名・本文は書記素クラスタで数える */
-export const CreateTipPromptRequestSchema = CreateTipPromptRequestGen.extend({
-  title: z.string().trim().min(1),
-  prompt: z.string().trim().min(1),
-}).superRefine((data, ctx) => {
-  refineTipPromptTitle(data.title, ctx);
-  refineTipPromptBody(data.prompt, ctx);
-});
-export type CreateTipPromptRequest = z.infer<
-  typeof CreateTipPromptRequestSchema
+export const CreateDailyInputTopicRequestSchema =
+  CreateDailyInputTopicRequestGen.extend({
+    title: z.string().trim().min(1),
+    content: z.string().trim().min(1),
+  }).superRefine((data, ctx) => {
+    refineTopicTitle(data.title, ctx);
+    refineTopicContent(data.content, ctx);
+  });
+export type CreateDailyInputTopicRequest = z.infer<
+  typeof CreateDailyInputTopicRequestSchema
 >;
 
-/** PATCH /api/tip-prompts/:promptId — 少なくとも一方を送る */
-export const UpdateTipPromptRequestSchema = UpdateTipPromptRequestGen.extend({
-  title: z.string().trim().min(1).optional(),
-  prompt: z.string().trim().min(1).optional(),
-}).superRefine((data, ctx) => {
-  if (data.title === undefined && data.prompt === undefined) {
-    ctx.addIssue({
-      code: "custom",
-      message: "empty_update",
-    });
-  }
-  if (data.title !== undefined) {
-    refineTipPromptTitle(data.title, ctx);
-  }
-  if (data.prompt !== undefined) {
-    refineTipPromptBody(data.prompt, ctx);
-  }
-});
-export type UpdateTipPromptRequest = z.infer<
-  typeof UpdateTipPromptRequestSchema
+export const UpdateDailyInputTopicRequestSchema =
+  UpdateDailyInputTopicRequestGen.extend({
+    title: z.string().trim().min(1).optional(),
+    content: z.string().trim().min(1).optional(),
+  }).superRefine((data, ctx) => {
+    if (data.title === undefined && data.content === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        message: "empty_update",
+      });
+    }
+    if (data.title !== undefined) {
+      refineTopicTitle(data.title, ctx);
+    }
+    if (data.content !== undefined) {
+      refineTopicContent(data.content, ctx);
+    }
+  });
+export type UpdateDailyInputTopicRequest = z.infer<
+  typeof UpdateDailyInputTopicRequestSchema
 >;
 
-export const DailyTipSchema = DailyTipSchemaGen;
-export type DailyTip = z.infer<typeof DailyTipSchema>;
+export const DailyInputSchema = DailyInputSchemaGen;
+export type DailyInput = z.infer<typeof DailyInputSchema>;
 
-export const DailyTipResponseSchema = DailyTipResponseSchemaGen;
-export type DailyTipResponse = z.infer<typeof DailyTipResponseSchema>;
+export const DailyInputResponseSchema = DailyInputResponseSchemaGen;
+export type DailyInputResponse = z.infer<typeof DailyInputResponseSchema>;
 
-export const DailyTipsResponseSchema = DailyTipsResponseSchemaGen;
-export type DailyTipsResponse = z.infer<typeof DailyTipsResponseSchema>;
+export const DailyInputsResponseSchema = DailyInputsResponseSchemaGen;
+export type DailyInputsResponse = z.infer<typeof DailyInputsResponseSchema>;
 
-export const ListTipsQuerySchema = GetTipsQueryParamsGen;
-export type ListTipsQuery = z.infer<typeof ListTipsQuerySchema>;
+export const ListDailyInputsQuerySchema = GetDailyInputsQueryParamsGen;
+export type ListDailyInputsQuery = z.infer<typeof ListDailyInputsQuerySchema>;

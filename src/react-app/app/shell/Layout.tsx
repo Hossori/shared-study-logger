@@ -9,6 +9,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { User } from "@shared/schemas";
 import { useIsMaxSm } from "@/hooks/useIsMaxSm";
+import AppNavMenu from "./AppNavMenu";
 import HeaderNotifications from "./HeaderNotifications";
 import { LayoutScrollContext } from "./LayoutScrollContext";
 import ProfileMenu from "./ProfileMenu";
@@ -39,6 +40,7 @@ export default function Layout({ user, children }: LayoutProps) {
       <div className="bg-background relative flex h-full min-h-0 flex-col overflow-hidden">
         <header className="bg-background z-20 shrink-0 border-b">
           <div className="mx-auto flex max-w-4xl items-center gap-2 pt-[max(0.625rem,var(--safe-area-inset-top))] pr-[max(0.75rem,var(--safe-area-inset-right))] pb-2.5 pl-[max(0.75rem,var(--safe-area-inset-left))] sm:gap-3 sm:pt-[max(0.75rem,var(--safe-area-inset-top))] sm:pr-[max(1.5rem,var(--safe-area-inset-right))] sm:pb-3 sm:pl-[max(1.5rem,var(--safe-area-inset-left))]">
+            <AppNavMenu />
             <Link
               to="/"
               className="text-foreground hover:text-primary shrink-0 text-base font-bold transition sm:text-lg"

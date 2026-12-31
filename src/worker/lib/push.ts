@@ -21,7 +21,7 @@ export interface PushQueueMessage {
       groupId?: string;
       recordId?: string;
       url?: string;
-      promptId?: string;
+      topicId?: string;
       jstDate?: string;
       tag?: string;
     };

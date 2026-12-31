@@ -1,4 +1,4 @@
-import type { DailyTip } from "@shared/schemas";
+import type { DailyInput } from "@shared/schemas";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -8,30 +8,32 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
-import TipBody from "./TipBody";
+import InputBody from "./InputBody";
 
-interface TipCardProps {
-  tip: DailyTip;
+interface InputCardProps {
+  input: DailyInput;
   pending?: boolean;
+  readDisabled?: boolean;
   onRead?: () => void;
   onSave?: () => void;
   onUnsave?: () => void;
 }
 
-export default function TipCard({
-  tip,
+export default function InputCard({
+  input,
   pending = false,
+  readDisabled = false,
   onRead,
   onSave,
   onUnsave,
-}: TipCardProps) {
+}: InputCardProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{tip.title}</CardTitle>
+        <CardTitle>{input.title}</CardTitle>
       </CardHeader>
       <CardContent>
-        <TipBody body={tip.body} />
+        <InputBody body={input.body} />
       </CardContent>
       {onRead || onSave || onUnsave ? (
         <CardFooter className="flex flex-wrap gap-2">
@@ -39,11 +41,11 @@ export default function TipCard({
             <Button
               type="button"
               variant="outline"
-              disabled={pending}
+              disabled={pending || readDisabled}
               onClick={onRead}
             >
               {pending ? <Spinner data-icon="inline-start" /> : null}
-              既読
+              {readDisabled ? "既読済み" : "既読"}
             </Button>
           ) : null}
           {onSave ? (
@@ -60,7 +62,7 @@ export default function TipCard({
               onClick={onUnsave}
             >
               {pending ? <Spinner data-icon="inline-start" /> : null}
-              保存を解除
+              保存から外す
             </Button>
           ) : null}
         </CardFooter>

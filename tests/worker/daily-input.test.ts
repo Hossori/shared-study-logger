@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "cloudflare:workers";
-import { formatJstDate } from "@shared/tips";
+import { formatJstDate } from "@shared/daily-input";
 import {
-	processDailyTipsSchedule,
-	processTipsQueueBatch,
-} from "../../src/worker/lib/tipsGeneration";
+	processDailyInputSchedule,
+	processDailyInputQueueBatch,
+} from "../../src/worker/lib/dailyInputGeneration";
 import { loginAs, SEED, seedMinimalDb, workerFetch } from "./helpers";
 
-const VALID_TIPS_JSON = JSON.stringify({
+const VALID_INPUTS_JSON = JSON.stringify({
 	tips: [
 		{ title: "分散学習", body: "同じ内容を日を分けて復習すると定着しやすい。" },
 		{ title: "想起練習", body: "見ずに思い出す練習は再読より記憶に残る。" },
@@ -35,62 +35,64 @@ function jsonHeaders(cookie: string): HeadersInit {
 	return { cookie, "content-type": "application/json" };
 }
 
-async function createPrompt(
+async function createTopic(
 	cookie: string,
 	title: string,
 	prompt: string,
 ): Promise<{ id: string; title: string }> {
 	const response = await workerFetch(
-		new Request("http://example.com/api/tip-prompts", {
+		new Request("http://example.com/api/daily-input/topics", {
 			method: "POST",
 			headers: jsonHeaders(cookie),
-			body: JSON.stringify({ title, prompt }),
+			body: JSON.stringify({ title, content: prompt }),
 		}),
 	);
 	expect(response.status).toBe(201);
 	const body = (await response.json()) as {
-		prompt: { id: string; title: string };
+		topic: { id: string; title: string };
 	};
-	return body.prompt;
+	return body.topic;
 }
 
-async function insertTip(input: {
+async function insertInput(input: {
 	id: string;
 	userId: string;
-	promptId: string;
+	topicId: string;
 	title: string;
 	body: string;
 	status: "unread" | "read" | "saved";
 	readAt?: string | null;
 	savedAt?: string | null;
+	archivedAt?: string | null;
 	createdAt?: string;
 }): Promise<void> {
 	await env.DB.prepare(
-		`INSERT INTO daily_tips
-      (id, user_id, prompt_id, title, body, status, read_at, saved_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO daily_inputs
+      (id, user_id, topic_id, title, body, status, read_at, saved_at, archived_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
 		.bind(
 			input.id,
 			input.userId,
-			input.promptId,
+			input.topicId,
 			input.title,
 			input.body,
 			input.status,
 			input.readAt ?? null,
 			input.savedAt ?? null,
+			input.archivedAt ?? null,
 			input.createdAt ?? "2026-12-29T00:00:00.000Z",
 		)
 		.run();
 }
 
-function mockTipsQueueSend() {
+function mockDailyInputQueueSend() {
 	return vi
-		.spyOn(env.TIPS_QUEUE, "send")
+		.spyOn(env.DAILY_INPUT_QUEUE, "send")
 		.mockResolvedValue(undefined as unknown as QueueSendResponse);
 }
 
-function mockTipsAi(content: string | null) {
+function mockDailyInputAi(content: string | null) {
 	const run = vi.fn().mockResolvedValue({
 		choices: [{ message: { content, reasoning_content: "secret" } }],
 	});
@@ -98,13 +100,13 @@ function mockTipsAi(content: string | null) {
 	return run;
 }
 
-async function consumeTipsMessage(body: unknown): Promise<{
+async function consumeDailyInputMessage(body: unknown): Promise<{
 	ack: ReturnType<typeof vi.fn>;
 	retry: ReturnType<typeof vi.fn>;
 }> {
 	const ack = vi.fn();
 	const retry = vi.fn();
-	await processTipsQueueBatch(
+	await processDailyInputQueueBatch(
 		{
 			messages: [
 				{
@@ -116,7 +118,7 @@ async function consumeTipsMessage(body: unknown): Promise<{
 					retry,
 				},
 			],
-			queue: "daily-tips-test",
+			queue: "daily-input-test",
 			metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
 			retryAll: vi.fn(),
 			ackAll: vi.fn(),
@@ -126,15 +128,15 @@ async function consumeTipsMessage(body: unknown): Promise<{
 	return { ack, retry };
 }
 
-describe("daily tips routes and jobs", () => {
+describe("daily input routes and jobs", () => {
 	beforeEach(async () => {
 		await seedMinimalDb();
 		await env.DB.batch([
-			env.DB.prepare("DELETE FROM tip_generation_locks"),
-			env.DB.prepare("DELETE FROM daily_tips"),
-			env.DB.prepare("DELETE FROM tip_prompts"),
+			env.DB.prepare("DELETE FROM daily_input_generation_locks"),
+			env.DB.prepare("DELETE FROM daily_inputs"),
+			env.DB.prepare("DELETE FROM daily_input_topics"),
 		]);
-		mockTipsQueueSend();
+		mockDailyInputQueueSend();
 		vi.spyOn(env.PUSH_QUEUE, "send").mockResolvedValue(
 			undefined as unknown as QueueSendResponse,
 		);
@@ -146,12 +148,12 @@ describe("daily tips routes and jobs", () => {
 
 	it("rejects unauthenticated tip prompt and tips access with 401", async () => {
 		const promptsRes = await workerFetch(
-			new Request("http://example.com/api/tip-prompts"),
+			new Request("http://example.com/api/daily-input/topics"),
 		);
 		expect(promptsRes.status).toBe(401);
 
 		const tipsRes = await workerFetch(
-			new Request("http://example.com/api/tips?status=unread"),
+			new Request("http://example.com/api/daily-inputs?status=unread"),
 		);
 		expect(tipsRes.status).toBe(401);
 	});
@@ -159,19 +161,19 @@ describe("daily tips routes and jobs", () => {
 	it("returns 404 for another user's prompt and tip", async () => {
 		const owner = await loginUser();
 		const other = await loginAdmin();
-		const prompt = await createPrompt(owner.cookie, "英語", "単語の覚え方");
+		const prompt = await createTopic(owner.cookie, "英語", "単語の覚え方");
 		const tipId = "00000000-0000-4000-b000-000000000001";
-		await insertTip({
+		await insertInput({
 			id: tipId,
 			userId: SEED.testUser.id,
-			promptId: prompt.id,
+			topicId: prompt.id,
 			title: "既存",
 			body: "本文",
 			status: "unread",
 		});
 
 		const patchRes = await workerFetch(
-			new Request(`http://example.com/api/tip-prompts/${prompt.id}`, {
+			new Request(`http://example.com/api/daily-input/topics/${prompt.id}`, {
 				method: "PATCH",
 				headers: jsonHeaders(other.cookie),
 				body: JSON.stringify({ title: "乗っ取り" }),
@@ -180,7 +182,7 @@ describe("daily tips routes and jobs", () => {
 		expect(patchRes.status).toBe(404);
 
 		const retryRes = await workerFetch(
-			new Request(`http://example.com/api/tip-prompts/${prompt.id}/retry`, {
+			new Request(`http://example.com/api/daily-input/topics/${prompt.id}/retry`, {
 				method: "POST",
 				headers: { cookie: other.cookie },
 			}),
@@ -188,7 +190,7 @@ describe("daily tips routes and jobs", () => {
 		expect(retryRes.status).toBe(404);
 
 		const readRes = await workerFetch(
-			new Request(`http://example.com/api/tips/${tipId}/read`, {
+			new Request(`http://example.com/api/daily-inputs/${tipId}/read`, {
 				method: "POST",
 				headers: { cookie: other.cookie },
 			}),
@@ -198,24 +200,24 @@ describe("daily tips routes and jobs", () => {
 
 	it("rejects a fourth enabled prompt and allows create after disable", async () => {
 		const { cookie } = await loginUser();
-		const first = await createPrompt(cookie, "一", "本文1");
-		await createPrompt(cookie, "二", "本文2");
-		await createPrompt(cookie, "三", "本文3");
+		const first = await createTopic(cookie, "一", "本文1");
+		await createTopic(cookie, "二", "本文2");
+		await createTopic(cookie, "三", "本文3");
 
 		const fourth = await workerFetch(
-			new Request("http://example.com/api/tip-prompts", {
+			new Request("http://example.com/api/daily-input/topics", {
 				method: "POST",
 				headers: jsonHeaders(cookie),
-				body: JSON.stringify({ title: "四", prompt: "本文4" }),
+				body: JSON.stringify({ title: "四", content: "本文4" }),
 			}),
 		);
 		expect(fourth.status).toBe(409);
 		await expect(fourth.json()).resolves.toMatchObject({
-			error: "prompt_limit_reached",
+			error: "topic_limit_reached",
 		});
 
 		const disableRes = await workerFetch(
-			new Request(`http://example.com/api/tip-prompts/${first.id}`, {
+			new Request(`http://example.com/api/daily-input/topics/${first.id}`, {
 				method: "DELETE",
 				headers: { cookie },
 			}),
@@ -223,10 +225,10 @@ describe("daily tips routes and jobs", () => {
 		expect(disableRes.status).toBe(200);
 
 		const retryCreate = await workerFetch(
-			new Request("http://example.com/api/tip-prompts", {
+			new Request("http://example.com/api/daily-input/topics", {
 				method: "POST",
 				headers: jsonHeaders(cookie),
-				body: JSON.stringify({ title: "四", prompt: "本文4" }),
+				body: JSON.stringify({ title: "四", content: "本文4" }),
 			}),
 		);
 		expect(retryCreate.status).toBe(201);
@@ -234,7 +236,7 @@ describe("daily tips routes and jobs", () => {
 
 	it("disables a prompt and deletes unread plus in-window read tips only", async () => {
 		const { cookie } = await loginUser();
-		const prompt = await createPrompt(cookie, "数学", "証明のコツ");
+		const prompt = await createTopic(cookie, "数学", "証明のコツ");
 		const unreadId = "00000000-0000-4000-b000-000000000011";
 		const recentReadId = "00000000-0000-4000-b000-000000000012";
 		const expiredReadId = "00000000-0000-4000-b000-000000000013";
@@ -242,36 +244,37 @@ describe("daily tips routes and jobs", () => {
 		const recent = new Date().toISOString();
 		const expired = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
 
-		await insertTip({
+		await insertInput({
 			id: unreadId,
 			userId: SEED.testUser.id,
-			promptId: prompt.id,
+			topicId: prompt.id,
 			title: "未読",
 			body: "未読本文",
 			status: "unread",
 		});
-		await insertTip({
+		await insertInput({
 			id: recentReadId,
 			userId: SEED.testUser.id,
-			promptId: prompt.id,
+			topicId: prompt.id,
 			title: "期限内既読",
 			body: "既読本文",
 			status: "read",
 			readAt: recent,
 		});
-		await insertTip({
+		await insertInput({
 			id: expiredReadId,
 			userId: SEED.testUser.id,
-			promptId: prompt.id,
+			topicId: prompt.id,
 			title: "期限切れ既読",
 			body: "古い既読",
 			status: "read",
 			readAt: expired,
+			archivedAt: expired,
 		});
-		await insertTip({
+		await insertInput({
 			id: savedId,
 			userId: SEED.testUser.id,
-			promptId: prompt.id,
+			topicId: prompt.id,
 			title: "保存済み",
 			body: "保存本文",
 			status: "saved",
@@ -280,7 +283,7 @@ describe("daily tips routes and jobs", () => {
 		});
 
 		const disableRes = await workerFetch(
-			new Request(`http://example.com/api/tip-prompts/${prompt.id}`, {
+			new Request(`http://example.com/api/daily-input/topics/${prompt.id}`, {
 				method: "DELETE",
 				headers: { cookie },
 			}),
@@ -288,7 +291,7 @@ describe("daily tips routes and jobs", () => {
 		expect(disableRes.status).toBe(200);
 
 		const remaining = await env.DB.prepare(
-			`SELECT id, status FROM daily_tips WHERE prompt_id = ? ORDER BY id`,
+			`SELECT id, status FROM daily_inputs WHERE topic_id = ? ORDER BY id`,
 		)
 			.bind(prompt.id)
 			.all<{ id: string; status: string }>();
@@ -298,7 +301,7 @@ describe("daily tips routes and jobs", () => {
 		]);
 
 		const enabled = await env.DB.prepare(
-			`SELECT enabled FROM tip_prompts WHERE id = ?`,
+			`SELECT enabled FROM daily_input_topics WHERE id = ?`,
 		)
 			.bind(prompt.id)
 			.first<{ enabled: number }>();
@@ -307,78 +310,149 @@ describe("daily tips routes and jobs", () => {
 
 	it("marks read, save, and unsave with a fresh archive window", async () => {
 		const { cookie } = await loginUser();
-		const prompt = await createPrompt(cookie, "国語", "読解");
+		const prompt = await createTopic(cookie, "国語", "読解");
 		const tipId = "00000000-0000-4000-b000-000000000021";
-		await insertTip({
+		await insertInput({
 			id: tipId,
 			userId: SEED.testUser.id,
-			promptId: prompt.id,
+			topicId: prompt.id,
 			title: "段落",
 			body: "要点を先に掴む。",
 			status: "unread",
 		});
 
 		const readRes = await workerFetch(
-			new Request(`http://example.com/api/tips/${tipId}/read`, {
+			new Request(`http://example.com/api/daily-inputs/${tipId}/read`, {
 				method: "POST",
 				headers: { cookie },
 			}),
 		);
 		expect(readRes.status).toBe(200);
 		const readBody = (await readRes.json()) as {
-			tip: { status: string; readAt: string | null };
+			input: { status: string; readAt: string | null };
 		};
-		expect(readBody.tip.status).toBe("read");
-		expect(readBody.tip.readAt).toBeTruthy();
+		expect(readBody.input.status).toBe("read");
+		expect(readBody.input.readAt).toBeTruthy();
 
 		const saveRes = await workerFetch(
-			new Request(`http://example.com/api/tips/${tipId}/save`, {
+			new Request(`http://example.com/api/daily-inputs/${tipId}/save`, {
 				method: "POST",
 				headers: { cookie },
 			}),
 		);
 		expect(saveRes.status).toBe(200);
 		const saveBody = (await saveRes.json()) as {
-			tip: { status: string; savedAt: string | null };
+			input: { status: string; savedAt: string | null };
 		};
-		expect(saveBody.tip.status).toBe("saved");
-		expect(saveBody.tip.savedAt).toBeTruthy();
+		expect(saveBody.input.status).toBe("saved");
+		expect(saveBody.input.savedAt).toBeTruthy();
 
 		const unsaveRes = await workerFetch(
-			new Request(`http://example.com/api/tips/${tipId}/unsave`, {
+			new Request(`http://example.com/api/daily-inputs/${tipId}/unsave`, {
 				method: "POST",
 				headers: { cookie },
 			}),
 		);
 		expect(unsaveRes.status).toBe(200);
 		const unsaveBody = (await unsaveRes.json()) as {
-			tip: { status: string; savedAt: string | null; readAt: string | null };
+			input: {
+				status: string;
+				savedAt: string | null;
+				readAt: string | null;
+				archivedAt: string | null;
+			};
 		};
-		expect(unsaveBody.tip.status).toBe("read");
-		expect(unsaveBody.tip.savedAt).toBeNull();
-		expect(unsaveBody.tip.readAt).toBeTruthy();
-		expect(unsaveBody.tip.readAt).not.toBe(readBody.tip.readAt);
+		expect(unsaveBody.input.status).toBe("read");
+		expect(unsaveBody.input.savedAt).toBeNull();
+		expect(unsaveBody.input.readAt).toBeTruthy();
+		expect(unsaveBody.input.readAt).not.toBe(readBody.input.readAt);
+		expect(unsaveBody.input.archivedAt).toBeTruthy();
+	});
+
+	it("keeps read items off archive until generation archives them", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "物理", "公式");
+		const inputId = "00000000-0000-4000-b000-000000000051";
+		await insertInput({
+			id: inputId,
+			userId: SEED.testUser.id,
+			topicId: topic.id,
+			title: "既読テスト",
+			body: "本文",
+			status: "unread",
+		});
+
+		const readRes = await workerFetch(
+			new Request(`http://example.com/api/daily-inputs/${inputId}/read`, {
+				method: "POST",
+				headers: { cookie },
+			}),
+		);
+		expect(readRes.status).toBe(200);
+
+		const archiveRes = await workerFetch(
+			new Request("http://example.com/api/daily-inputs?status=read", {
+				headers: { cookie },
+			}),
+		);
+		const archiveBody = (await archiveRes.json()) as { inputs: Array<{ id: string }> };
+		expect(archiveBody.inputs).toHaveLength(0);
+
+		const topicInputsRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
+				headers: { cookie },
+			}),
+		);
+		const topicInputs = (await topicInputsRes.json()) as {
+			inputs: Array<{ id: string; status: string }>;
+		};
+		expect(topicInputs.inputs.some((row) => row.id === inputId && row.status === "read")).toBe(
+			true,
+		);
+
+		mockDailyInputAi(
+			JSON.stringify({
+				tips: [
+					{ title: "新規1", body: "新しい内容1" },
+					{ title: "新規2", body: "新しい内容2" },
+					{ title: "新規3", body: "新しい内容3" },
+				],
+			}),
+		);
+		await consumeDailyInputMessage({
+			topicId: topic.id,
+			userId: SEED.testUser.id,
+			jstDate: jstToday(),
+		});
+
+		const archiveAfter = await workerFetch(
+			new Request("http://example.com/api/daily-inputs?status=read", {
+				headers: { cookie },
+			}),
+		);
+		const afterBody = (await archiveAfter.json()) as { inputs: Array<{ id: string }> };
+		expect(afterBody.inputs.some((row) => row.id === inputId)).toBe(true);
 	});
 
 	it("enqueues generation on create and retry", async () => {
-		const send = mockTipsQueueSend();
+		const send = mockDailyInputQueueSend();
 		const { cookie } = await loginUser();
-		const prompt = await createPrompt(cookie, "理科", "実験の見方");
+		const prompt = await createTopic(cookie, "理科", "実験の見方");
 		expect(send).toHaveBeenCalled();
 		const createdMessage = send.mock.calls[0]?.[0] as {
-			promptId: string;
+			topicId: string;
 			userId: string;
 			jstDate: string;
 		};
 		expect(createdMessage).toMatchObject({
-			promptId: prompt.id,
+			topicId: prompt.id,
 			userId: SEED.testUser.id,
 			jstDate: jstToday(),
 		});
 
 		send.mockClear();
 		const retryRes = await workerFetch(
-			new Request(`http://example.com/api/tip-prompts/${prompt.id}/retry`, {
+			new Request(`http://example.com/api/daily-input/topics/${prompt.id}/retry`, {
 				method: "POST",
 				headers: { cookie },
 			}),
@@ -389,12 +463,12 @@ describe("daily tips routes and jobs", () => {
 
 	it("saves three tips, locks the day, and enqueues one push", async () => {
 		const { cookie } = await loginUser();
-		const prompt = await createPrompt(cookie, "歴史", "年号の覚え方");
-		const run = mockTipsAi(VALID_TIPS_JSON);
+		const prompt = await createTopic(cookie, "歴史", "年号の覚え方");
+		const run = mockDailyInputAi(VALID_INPUTS_JSON);
 		const pushSend = vi.spyOn(env.PUSH_QUEUE, "send");
 
-		const { ack, retry } = await consumeTipsMessage({
-			promptId: prompt.id,
+		const { ack, retry } = await consumeDailyInputMessage({
+			topicId: prompt.id,
 			userId: SEED.testUser.id,
 			jstDate: jstToday(),
 		});
@@ -405,38 +479,37 @@ describe("daily tips routes and jobs", () => {
 			max_tokens: 800,
 			chat_template_kwargs: { enable_thinking: false },
 		});
-
 		const unreadRes = await workerFetch(
-			new Request("http://example.com/api/tips?status=unread", {
+			new Request("http://example.com/api/daily-inputs?status=unread", {
 				headers: { cookie },
 			}),
 		);
 		const unreadBody = (await unreadRes.json()) as {
-			tips: Array<{ title: string }>;
+			inputs: Array<{ title: string }>;
 		};
-		expect(unreadBody.tips).toHaveLength(3);
+		expect(unreadBody.inputs).toHaveLength(3);
 
 		const lock = await env.DB.prepare(
-			`SELECT prompt_id FROM tip_generation_locks WHERE prompt_id = ? AND jst_date = ?`,
+			`SELECT topic_id FROM daily_input_generation_locks WHERE topic_id = ? AND jst_date = ?`,
 		)
 			.bind(prompt.id, jstToday())
-			.first<{ prompt_id: string }>();
-		expect(lock?.prompt_id).toBe(prompt.id);
+			.first<{ topic_id: string }>();
+		expect(lock?.topic_id).toBe(prompt.id);
 
 		expect(pushSend).toHaveBeenCalledOnce();
 		expect(pushSend.mock.calls[0]?.[0]).toMatchObject({
 			userId: SEED.testUser.id,
 			notification: {
-				title: "今日の tips",
+				title: "デイリーインプット",
 				body: "歴史",
-				tag: `daily-tips:${prompt.id}:${jstToday()}`,
-				data: { url: "/tips" },
+				tag: `daily-input:${prompt.id}:${jstToday()}`,
+				data: { url: `/daily-input/topics/${prompt.id}` },
 			},
 		});
 
 		run.mockClear();
-		const second = await consumeTipsMessage({
-			promptId: prompt.id,
+		const second = await consumeDailyInputMessage({
+			topicId: prompt.id,
 			userId: SEED.testUser.id,
 			jstDate: jstToday(),
 		});
@@ -446,16 +519,16 @@ describe("daily tips routes and jobs", () => {
 
 	it("saves only valid unique tips and does not lock when short", async () => {
 		const { cookie } = await loginUser();
-		const prompt = await createPrompt(cookie, "英語", "熟語");
-		await insertTip({
+		const prompt = await createTopic(cookie, "英語", "熟語");
+		await insertInput({
 			id: "00000000-0000-4000-b000-000000000031",
 			userId: SEED.testUser.id,
-			promptId: prompt.id,
+			topicId: prompt.id,
 			title: "分散学習",
 			body: "既存の本文",
 			status: "unread",
 		});
-		mockTipsAi(
+		mockDailyInputAi(
 			JSON.stringify({
 				tips: [
 					{ title: "分散学習", body: "重複する題名なので捨てる。" },
@@ -468,22 +541,22 @@ describe("daily tips routes and jobs", () => {
 			}),
 		);
 
-		const { ack } = await consumeTipsMessage({
-			promptId: prompt.id,
+		const { ack } = await consumeDailyInputMessage({
+			topicId: prompt.id,
 			userId: SEED.testUser.id,
 			jstDate: jstToday(),
 		});
 		expect(ack).toHaveBeenCalledOnce();
 
 		const unread = await env.DB.prepare(
-			`SELECT title FROM daily_tips WHERE prompt_id = ? AND status = 'unread' ORDER BY title`,
+			`SELECT title FROM daily_inputs WHERE topic_id = ? AND status = 'unread' ORDER BY title`,
 		)
 			.bind(prompt.id)
 			.all<{ title: string }>();
 		expect(unread.results?.map((row) => row.title)).toEqual(["分散学習", "音読"]);
 
 		const lock = await env.DB.prepare(
-			`SELECT prompt_id FROM tip_generation_locks WHERE prompt_id = ?`,
+			`SELECT topic_id FROM daily_input_generation_locks WHERE topic_id = ?`,
 		)
 			.bind(prompt.id)
 			.first();
@@ -492,39 +565,40 @@ describe("daily tips routes and jobs", () => {
 
 	it("purges expired read tips and enqueues cron generation", async () => {
 		const { cookie } = await loginUser();
-		const prompt = await createPrompt(cookie, "地理", "地図");
+		const prompt = await createTopic(cookie, "地理", "地図");
 		const expiredId = "00000000-0000-4000-b000-000000000041";
-		await insertTip({
+		await insertInput({
 			id: expiredId,
 			userId: SEED.testUser.id,
-			promptId: prompt.id,
+			topicId: prompt.id,
 			title: "古い既読",
 			body: "削除対象",
 			status: "read",
 			readAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
+			archivedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
 		});
 
 		const sendBatch = vi
-			.spyOn(env.TIPS_QUEUE, "sendBatch")
+			.spyOn(env.DAILY_INPUT_QUEUE, "sendBatch")
 			.mockResolvedValue(undefined as unknown as QueueSendBatchResponse);
 
-		await processDailyTipsSchedule(env);
+		await processDailyInputSchedule(env);
 
 		const expired = await env.DB.prepare(
-			`SELECT id FROM daily_tips WHERE id = ?`,
+			`SELECT id FROM daily_inputs WHERE id = ?`,
 		)
 			.bind(expiredId)
 			.first();
 		expect(expired).toBeNull();
 		expect(sendBatch).toHaveBeenCalledOnce();
 		const batch = sendBatch.mock.calls[0]?.[0] as Array<{
-			body: { promptId: string; userId: string; jstDate: string };
+			body: { topicId: string; userId: string; jstDate: string };
 		}>;
 		expect(batch).toEqual(
 			expect.arrayContaining([
 				{
 					body: {
-						promptId: prompt.id,
+						topicId: prompt.id,
 						userId: SEED.testUser.id,
 						jstDate: jstToday(),
 					},

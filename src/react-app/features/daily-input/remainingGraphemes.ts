@@ -1,7 +1,7 @@
 /**
  * prompt フォームの残り書記素数。数え方は Worker と同じ共有関数を使う。
  */
-import { countGraphemeClusters } from "@shared/tips";
+import { countGraphemeClusters } from "@shared/daily-input";
 
 export function remainingGraphemes(text: string, max: number): number {
   return max - countGraphemeClusters(text);

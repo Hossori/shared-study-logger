@@ -304,38 +304,49 @@ test("ログアウト後は /login に戻る。失敗時はログイン状態を
   await expect(page).toHaveURL(/\/login/);
 });
 
-test("ログイン後 /tips で空状態と prompt フォームが見える", async ({
+test("ログイン後ハンバーガーからデイリーインプットの空状態が見える", async ({
   page,
 }) => {
   await loginAsUser(page);
 
   const headers = currentClientApiVersionHeaders();
-  const listed = await page.request.get("/api/tip-prompts", { headers });
-  expect(listed.ok(), `GET /api/tip-prompts failed: ${listed.status()}`).toBe(
-    true,
-  );
-  const body = (await listed.json()) as { prompts: Array<{ id: string }> };
-  for (const prompt of body.prompts) {
-    const deleted = await page.request.delete(`/api/tip-prompts/${prompt.id}`, {
-      headers,
-    });
+  const listed = await page.request.get("/api/daily-input/topics", { headers });
+  expect(
+    listed.ok(),
+    `GET /api/daily-input/topics failed: ${listed.status()}`,
+  ).toBe(true);
+  const body = (await listed.json()) as { topics: Array<{ id: string }> };
+  for (const topic of body.topics) {
+    const deleted = await page.request.delete(
+      `/api/daily-input/topics/${topic.id}`,
+      { headers },
+    );
     expect(
       deleted.ok(),
-      `DELETE /api/tip-prompts/${prompt.id} failed: ${deleted.status()}`,
+      `DELETE /api/daily-input/topics/${topic.id} failed: ${deleted.status()}`,
     ).toBe(true);
   }
 
-  await page.goto("/tips");
-  await expect(page.getByRole("heading", { name: "今日の tips" })).toBeVisible();
-  await expect(page.getByText("まだ prompt がありません")).toBeVisible();
-  await expect(page.getByText("prompt を追加", { exact: true })).toBeVisible();
-  await expect(page.locator("#tips-create-title")).toBeVisible();
-  await expect(page.locator("#tips-create-prompt")).toBeVisible();
-  await expect(page.locator("#tips-create-title")).toHaveAccessibleName("題名");
-  await expect(page.locator("#tips-create-prompt")).toHaveAccessibleName("本文");
-  await expect(page.getByText("残り 40 文字")).toBeVisible();
-  await expect(page.getByText("残り 500 文字")).toBeVisible();
-  await expect(page.getByRole("button", { name: "追加" })).toBeVisible();
+  await page.getByRole("button", { name: "メニュー", exact: true }).click();
+  await page.getByRole("link", { name: "デイリーインプット" }).click();
+  await expect(page).toHaveURL(/\/daily-input$/);
+  await expect(page.getByRole("heading", { name: "デイリーインプット" })).toBeVisible();
+  await expect(page.getByText("まだトピックがありません")).toBeVisible();
+  await expect(page.getByRole("button", { name: "トピックを追加" })).toBeVisible();
+  await page.getByRole("button", { name: "トピックを追加" }).click();
+  await expect(page.locator("#daily-input-create-title")).toBeVisible();
+  await expect(page.locator("#daily-input-create-content")).toBeVisible();
+  await expect(page.locator("#daily-input-create-title")).toHaveAccessibleName(
+    "トピック名",
+  );
+  await expect(page.locator("#daily-input-create-content")).toHaveAccessibleName(
+    "内容",
+  );
+  await expect(page.getByText("tips")).toHaveCount(0);
+  await page.getByRole("button", { name: "キャンセル" }).click();
+  await expect(page.getByRole("heading", { name: "トピックを追加" })).toBeHidden();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /学習記録/ })).toBeVisible();
 });
 
 test("ADMIN は通知管理でき、USER は 403", async ({ page }) => {

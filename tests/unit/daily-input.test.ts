@@ -1,28 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { countGraphemeClusters } from "@shared/grapheme";
 import {
-  TIPS_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS,
-  TIPS_GENERATED_BODY_MAX_GRAPHEMES_INCLUDING_URLS,
-  TIPS_GENERATED_TITLE_MAX_GRAPHEMES,
-  TIPS_PROMPT_BODY_MAX_GRAPHEMES,
-  TIPS_PROMPT_TITLE_MAX_GRAPHEMES,
+  DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS,
+  DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_INCLUDING_URLS,
+  DAILY_INPUT_GENERATED_TITLE_MAX_GRAPHEMES,
+  DAILY_INPUT_TOPIC_BODY_MAX_GRAPHEMES,
+  DAILY_INPUT_TOPIC_TITLE_MAX_GRAPHEMES,
   countGraphemeClustersExcludingUrls,
   extractDisallowedSchemeUrls,
   extractHttpUrls,
   formatJstDate,
-  isDuplicateGeneratedTip,
-  isGeneratedTipWithinLimits,
+  isDuplicateGeneratedInputItem,
+  isGeneratedInputItemWithinLimits,
   isGraphemeCountInRange,
-  normalizeTipBodyForDuplicate,
-  normalizeTipText,
-  parseGeneratedTipsJson,
-  selectSavableGeneratedTips,
+  normalizeInputBodyForDuplicate,
+  normalizeInputText,
+  parseGeneratedInputItemsJson,
+  selectSavableGeneratedInputItems,
   stripHttpUrls,
-  validateGeneratedTipsContent,
-  type GeneratedTip,
-} from "@shared/tips";
+  validateGeneratedInputItemsContent,
+  type GeneratedInputItem,
+} from "@shared/daily-input";
 
-function tip(title: string, body: string): GeneratedTip {
+function tip(title: string, body: string): GeneratedInputItem {
   return { title, body };
 }
 
@@ -90,38 +90,38 @@ describe("extractDisallowedSchemeUrls", () => {
   });
 });
 
-describe("normalizeTipText", () => {
+describe("normalizeInputText", () => {
   it("applies NFKC, trim, whitespace collapse, and ASCII lowercasing", () => {
-    expect(normalizeTipText("  ＡＢＣ　学習\nTips  ")).toBe("abc 学習 tips");
+    expect(normalizeInputText("  ＡＢＣ　学習\nTips  ")).toBe("abc 学習 tips");
   });
 
   it("does not lowercase non-ASCII letters", () => {
-    expect(normalizeTipText("Café")).toBe("café");
+    expect(normalizeInputText("Café")).toBe("café");
   });
 });
 
-describe("normalizeTipBodyForDuplicate", () => {
+describe("normalizeInputBodyForDuplicate", () => {
   it("strips URLs before normalizing the body", () => {
     expect(
-      normalizeTipBodyForDuplicate(
+      normalizeInputBodyForDuplicate(
         "  同じ本文  https://example.com/a  です。 ",
       ),
     ).toBe("同じ本文 です。");
   });
 });
 
-describe("isDuplicateGeneratedTip", () => {
+describe("isDuplicateGeneratedInputItem", () => {
   const existing = [tip("Focus Timer", "短い休憩を入れる")];
 
   it("treats a normalized title match as a duplicate", () => {
     expect(
-      isDuplicateGeneratedTip(tip("  focus   timer ", "別の本文"), existing),
+      isDuplicateGeneratedInputItem(tip("  focus   timer ", "別の本文"), existing),
     ).toBe(true);
   });
 
   it("treats a normalized body match as a duplicate even when URLs differ", () => {
     expect(
-      isDuplicateGeneratedTip(
+      isDuplicateGeneratedInputItem(
         tip("別題", "短い休憩を入れる https://example.com"),
         existing,
       ),
@@ -130,7 +130,7 @@ describe("isDuplicateGeneratedTip", () => {
 
   it("keeps a tip whose title and body both differ", () => {
     expect(
-      isDuplicateGeneratedTip(tip("別題", "別の本文"), existing),
+      isDuplicateGeneratedInputItem(tip("別題", "別の本文"), existing),
     ).toBe(false);
   });
 });
@@ -150,28 +150,28 @@ describe("formatJstDate", () => {
   });
 });
 
-describe("prompt grapheme limits", () => {
-  it("counts prompt title and body without excluding URLs", () => {
-    const title = repeatGrapheme("あ", TIPS_PROMPT_TITLE_MAX_GRAPHEMES);
+describe("topic grapheme limits", () => {
+  it("counts topic title and body without excluding URLs", () => {
+    const title = repeatGrapheme("あ", DAILY_INPUT_TOPIC_TITLE_MAX_GRAPHEMES);
     const url = "https://ex.com";
-    const body = `${repeatGrapheme("い", TIPS_PROMPT_BODY_MAX_GRAPHEMES - countGraphemeClusters(url))}${url}`;
-    expect(isGraphemeCountInRange(title, 1, TIPS_PROMPT_TITLE_MAX_GRAPHEMES)).toBe(
+    const body = `${repeatGrapheme("い", DAILY_INPUT_TOPIC_BODY_MAX_GRAPHEMES - countGraphemeClusters(url))}${url}`;
+    expect(isGraphemeCountInRange(title, 1, DAILY_INPUT_TOPIC_TITLE_MAX_GRAPHEMES)).toBe(
       true,
     );
     expect(
-      isGraphemeCountInRange(`${title}あ`, 1, TIPS_PROMPT_TITLE_MAX_GRAPHEMES),
+      isGraphemeCountInRange(`${title}あ`, 1, DAILY_INPUT_TOPIC_TITLE_MAX_GRAPHEMES),
     ).toBe(false);
-    expect(countGraphemeClusters(body)).toBe(TIPS_PROMPT_BODY_MAX_GRAPHEMES);
+    expect(countGraphemeClusters(body)).toBe(DAILY_INPUT_TOPIC_BODY_MAX_GRAPHEMES);
     expect(
-      isGraphemeCountInRange(body, 1, TIPS_PROMPT_BODY_MAX_GRAPHEMES),
+      isGraphemeCountInRange(body, 1, DAILY_INPUT_TOPIC_BODY_MAX_GRAPHEMES),
     ).toBe(true);
   });
 });
 
-describe("isGeneratedTipWithinLimits", () => {
+describe("isGeneratedInputItemWithinLimits", () => {
   it("accepts a tip within title, body, and URL limits", () => {
     expect(
-      isGeneratedTipWithinLimits(
+      isGeneratedInputItemWithinLimits(
         tip("復習の間隔", "間違えた問題を翌日にもう一度解く。"),
       ),
     ).toBe(true);
@@ -179,7 +179,7 @@ describe("isGeneratedTipWithinLimits", () => {
 
   it("rejects a generated title that contains a URL", () => {
     expect(
-      isGeneratedTipWithinLimits(
+      isGeneratedInputItemWithinLimits(
         tip("See https://example.com", "本文は十分に長い学習メモです。"),
       ),
     ).toBe(false);
@@ -187,9 +187,9 @@ describe("isGeneratedTipWithinLimits", () => {
 
   it("rejects a generated title over 40 graphemes", () => {
     expect(
-      isGeneratedTipWithinLimits(
+      isGeneratedInputItemWithinLimits(
         tip(
-          repeatGrapheme("あ", TIPS_GENERATED_TITLE_MAX_GRAPHEMES + 1),
+          repeatGrapheme("あ", DAILY_INPUT_GENERATED_TITLE_MAX_GRAPHEMES + 1),
           "本文は十分に長い学習メモです。",
         ),
       ),
@@ -198,38 +198,38 @@ describe("isGeneratedTipWithinLimits", () => {
 
   it("rejects a body over 160 graphemes after excluding URLs", () => {
     expect(
-      isGeneratedTipWithinLimits(
+      isGeneratedInputItemWithinLimits(
         tip(
           "上限超過",
-          `${repeatGrapheme("あ", TIPS_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS + 1)} https://example.com`,
+          `${repeatGrapheme("あ", DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS + 1)} https://example.com`,
         ),
       ),
     ).toBe(false);
   });
 
   it("accepts a body of 160 graphemes excluding URLs when the stored length is within 400", () => {
-    const body = `${repeatGrapheme("あ", TIPS_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS)}https://example.com`;
+    const body = `${repeatGrapheme("あ", DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS)}https://example.com`;
     expect(countGraphemeClusters(body)).toBeLessThanOrEqual(
-      TIPS_GENERATED_BODY_MAX_GRAPHEMES_INCLUDING_URLS,
+      DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_INCLUDING_URLS,
     );
-    expect(isGeneratedTipWithinLimits(tip("上限ちょうど", body))).toBe(true);
+    expect(isGeneratedInputItemWithinLimits(tip("上限ちょうど", body))).toBe(true);
   });
 
   it("rejects a body over 400 graphemes including URLs", () => {
     const url = `https://example.com/${"a".repeat(250)}`;
     const body = `${repeatGrapheme("あ", 150)} ${url}`;
     expect(countGraphemeClustersExcludingUrls(body)).toBeLessThanOrEqual(
-      TIPS_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS,
+      DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS,
     );
     expect(countGraphemeClusters(body)).toBeGreaterThan(
-      TIPS_GENERATED_BODY_MAX_GRAPHEMES_INCLUDING_URLS,
+      DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_INCLUDING_URLS,
     );
-    expect(isGeneratedTipWithinLimits(tip("保存上限", body))).toBe(false);
+    expect(isGeneratedInputItemWithinLimits(tip("保存上限", body))).toBe(false);
   });
 
   it("rejects more than two URLs", () => {
     expect(
-      isGeneratedTipWithinLimits(
+      isGeneratedInputItemWithinLimits(
         tip(
           "リンク過多",
           "参考 https://a.example https://b.example https://c.example",
@@ -240,17 +240,29 @@ describe("isGeneratedTipWithinLimits", () => {
 
   it("rejects a non-http scheme", () => {
     expect(
-      isGeneratedTipWithinLimits(
+      isGeneratedInputItemWithinLimits(
         tip("不正スキーム", "参考 ftp://example.com/file"),
       ),
     ).toBe(false);
   });
 });
 
-describe("parseGeneratedTipsJson", () => {
+const VALID_INPUTS_JSON = JSON.stringify({
+  tips: [
+    { title: "分散学習", body: "同じ内容を日を分けて復習すると定着しやすい。" },
+    { title: "想起練習", body: "見ずに思い出す練習は再読より記憶に残る。" },
+    { title: "睡眠", body: "学習後の睡眠は記憶の整理を助ける。" },
+  ],
+});
+
+describe("parseGeneratedInputItemsJson", () => {
+  it("parses the worker fixture JSON", () => {
+    expect(parseGeneratedInputItemsJson(VALID_INPUTS_JSON).ok).toBe(true);
+  });
+
   it("parses a bare JSON payload", () => {
     expect(
-      parseGeneratedTipsJson(
+      parseGeneratedInputItemsJson(
         JSON.stringify({
           tips: [{ title: "題", body: "本文です。" }],
         }),
@@ -263,7 +275,7 @@ describe("parseGeneratedTipsJson", () => {
 
   it("extracts JSON from a fenced model response", () => {
     expect(
-      parseGeneratedTipsJson(
+      parseGeneratedInputItemsJson(
         '```json\n{"tips":[{"title":"題","body":"本文です。"}]}\n```',
       ),
     ).toEqual({
@@ -273,23 +285,23 @@ describe("parseGeneratedTipsJson", () => {
   });
 
   it("rejects a payload missing tips", () => {
-    expect(parseGeneratedTipsJson("{}")).toEqual({ ok: false });
+    expect(parseGeneratedInputItemsJson("{}")).toEqual({ ok: false });
   });
 
   it("rejects a tip missing title or body", () => {
     expect(
-      parseGeneratedTipsJson(JSON.stringify({ tips: [{ title: "題" }] })),
+      parseGeneratedInputItemsJson(JSON.stringify({ tips: [{ title: "題" }] })),
     ).toEqual({ ok: false });
     expect(
-      parseGeneratedTipsJson(JSON.stringify({ tips: [{ body: "本文" }] })),
+      parseGeneratedInputItemsJson(JSON.stringify({ tips: [{ body: "本文" }] })),
     ).toEqual({ ok: false });
   });
 });
 
-describe("selectSavableGeneratedTips", () => {
+describe("selectSavableGeneratedInputItems", () => {
   it("drops invalid, existing-duplicate, and in-batch duplicate tips", () => {
     const existing = [tip("既存題", "既存の本文です。")];
-    const selected = selectSavableGeneratedTips(
+    const selected = selectSavableGeneratedInputItems(
       [
         tip("既存題", "新しい本文です。"),
         tip("新規題", "保存できる本文です。"),
@@ -304,9 +316,9 @@ describe("selectSavableGeneratedTips", () => {
   });
 });
 
-describe("validateGeneratedTipsContent", () => {
+describe("validateGeneratedInputItemsContent", () => {
   it("returns an empty list when JSON is missing required fields", () => {
-    expect(validateGeneratedTipsContent('{"tips":[{"title":"題"}]}')).toEqual(
+    expect(validateGeneratedInputItemsContent('{"tips":[{"title":"題"}]}')).toEqual(
       [],
     );
   });
@@ -320,13 +332,13 @@ describe("validateGeneratedTipsContent", () => {
           title: "上限超過",
           body: repeatGrapheme(
             "あ",
-            TIPS_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS + 1,
+            DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS + 1,
           ),
         },
       ],
     });
 
-    expect(validateGeneratedTipsContent(content)).toEqual([
+    expect(validateGeneratedInputItemsContent(content)).toEqual([
       { title: "復習", body: "間違えた問題を翌日にもう一度解く。" },
     ]);
   });

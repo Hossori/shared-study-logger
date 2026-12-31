@@ -18,15 +18,15 @@ Python Workers（FastAPI）は無料プランの CPU 制限・コールドスタ
 
 投稿 API の CPU・サブリクエストを圧迫しないため。送信は `queue()` 側。1 人 1 メッセージにし、1 件の失敗が他メンバーへ波及しないようにする。
 
-### Daily tips の生成も Queue で非同期
+### デイリーインプット の生成も Queue で非同期
 
-作成・再試行・Cron は `TIPS_QUEUE` に積む。HTTP と Cron は Workers AI を直接呼ばない。Free の CPU 10 ms とサブリクエスト上限を、作成 API でも避けるため。tips Queue の `maxBatchSize` は 1。契約は [features/tips.md](features/tips.md)。
+作成・再試行・Cron は `DAILY_INPUT_QUEUE` に積む。HTTP と Cron は Workers AI を直接呼ばない。Free の CPU 10 ms とサブリクエスト上限を、作成 API でも避けるため。tips Queue の `maxBatchSize` は 1。契約は [features/daily-input.md](features/daily-input.md)。
 
-### Daily tips の文字数は書記素クラスタ
+### デイリーインプット の文字数は書記素クラスタ
 
-既存 API の `maxLength` は JS 文字列長。tips は日本語前提なので、`Intl.Segmenter` の書記素クラスタを数える。フォーム表示と Worker 検証は `shared/tips.ts` を共有する。OAS の `maxLength` はコードポイント上限のままにし、書記素は `shared/schemas.ts` の overlay。
+既存 API の `maxLength` は JS 文字列長。tips は日本語前提なので、`Intl.Segmenter` の書記素クラスタを数える。フォーム表示と Worker 検証は `shared/daily-input.ts` を共有する。OAS の `maxLength` はコードポイント上限のままにし、書記素は `shared/schemas.ts` の overlay。
 
-### Daily tips の重複は正規化一致
+### デイリーインプット の重複は正規化一致
 
 同じ prompt の既存 tips に対し、NFKC・trim・連続空白圧縮・ASCII 小文字化のあと題名または本文が一致したら捨てる。編集距離などのあいまい一致は入れない。誤検知で有効な tips を捨てやすいため。不足時はロックを立てず、同じ呼び出し内で AI を再実行しない（Neurons 節約）。
 

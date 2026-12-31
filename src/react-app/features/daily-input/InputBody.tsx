@@ -1,13 +1,10 @@
-/**
- * 生成 tip 本文。http / https URL だけをリンクにする。
- */
-import { extractHttpUrls } from "@shared/tips";
+import { extractHttpUrls } from "@shared/daily-input";
 
-interface TipBodyProps {
+interface InputBodyProps {
   body: string;
 }
 
-export default function TipBody({ body }: TipBodyProps) {
+export default function InputBody({ body }: InputBodyProps) {
   const urls = extractHttpUrls(body);
   if (urls.length === 0) {
     return <p className="whitespace-pre-wrap">{body}</p>;
