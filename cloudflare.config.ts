@@ -47,9 +47,6 @@ export default defineConfig((ctx) => {
 							name: "daily-input-preview",
 						}),
 						DAILY_INPUT_MODEL: bindings.text("@cf/google/gemma-4-26b-a4b-it"),
-						VAPID_PUBLIC_KEY: bindings.secret(),
-						VAPID_PRIVATE_KEY: bindings.secret(),
-						VAPID_ADMIN_CONTACT: bindings.secret(),
 					},
 				},
 			};

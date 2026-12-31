@@ -174,7 +174,7 @@ pnpm dev
 D1・KV・Queue・AI のバインディング（`DB` / `SESSIONS` / `PUSH_QUEUE` / `DAILY_INPUT_QUEUE` / `AI`）と
 `DAILY_INPUT_MODEL` は `cloudflare.config.ts` で設定済みのため、環境変数としての追加設定は不要です。
 `development` と `test` には `AI` がありません。
-`VAPID_*` 3つは `cloudflare.config.ts` で `bindings.secret()` として宣言し、値は上表のとおりローカルでは `.dev.vars`、preview／本番では `cf workers secrets update` で渡します。
+`VAPID_*` 3つは `cloudflare.config.ts` の本番・テストで `bindings.secret()` として宣言し、値は上表のとおりローカルでは `.dev.vars`、本番では `cf workers secrets update` で渡します。preview は Web Push を送らないため、これらのシークレットは宣言しません。
 
 ## ビルド・検証
 
@@ -307,7 +307,6 @@ Push 用 Queue は未接続のため Web Push は送らない。デイリーイ�
 3. Environment `preview` に `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` を設定する
 4. トークンは対象アカウントに限定し、Worker デプロイには Workers Scripts: Edit、
    D1 適用には D1 Edit を付与する。preview のデイリーインプット生成には Queues と Workers AI も必要
-5. VAPID は `pnpm exec cf workers secrets update <NAME> --worker shared-study-logger-preview --mode preview` で preview Worker にだけ入れる
 
 #### 手動デプロイ
 
@@ -359,7 +358,7 @@ Ready 化では preview しない。成功しても PR へはコメントしな�
 | Queue（Dead Letter Queue） | `daily-input-preview-dlq` | `daily-input-preview`コンシューマの`dead_letter_queue`として設定 |
 | Workers AI | — | binding: `AI` |
 
-preview に Push 用 Queue と Cron は無い。本番の `push-notifications` と `daily-input` には接続しない。
+preview に Push 用 Queue・Cron・`VAPID_*` シークレット宣言は無い。本番の `push-notifications` と `daily-input` には接続しない。
 
 ## Push通知・VAPID鍵について
 
