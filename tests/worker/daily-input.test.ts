@@ -388,6 +388,89 @@ describe("daily input routes and jobs", () => {
 		expect(unsaveBody.input.archivedAt).toBeTruthy();
 	});
 
+	it("fills to three unread on the same JST day when only one read is in the set", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "音楽", "リズム");
+		const readId = "00000000-0000-4000-b000-000000000086";
+		const sameDayCreatedAt = new Date().toISOString();
+		await insertInput({
+			id: readId,
+			userId: SEED.testUser.id,
+			topicId: topic.id,
+			title: "同日1既読",
+			body: "本文",
+			status: "read",
+			readAt: sameDayCreatedAt,
+			createdAt: sameDayCreatedAt,
+		});
+
+		mockDailyInputAi(VALID_INPUTS_JSON);
+		await consumeDailyInputMessage({
+			topicId: topic.id,
+			userId: SEED.testUser.id,
+			jstDate: jstToday(),
+		});
+
+		const archiveRes = await workerFetch(
+			new Request("http://example.com/api/daily-inputs?status=read", {
+				headers: { cookie },
+			}),
+		);
+		const archiveBody = (await archiveRes.json()) as { inputs: Array<{ id: string }> };
+		expect(archiveBody.inputs.some((row) => row.id === readId)).toBe(true);
+
+		const topicInputsRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
+				headers: { cookie },
+			}),
+		);
+		const topicInputs = (await topicInputsRes.json()) as {
+			inputs: Array<{ status: string }>;
+		};
+		expect(topicInputs.inputs).toHaveLength(3);
+		expect(topicInputs.inputs.every((row) => row.status === "unread")).toBe(true);
+	});
+
+	it("fills to three unread on the same JST day when two reads are in the set", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "体育", "ストレッチ");
+		const readIds = [
+			"00000000-0000-4000-b000-000000000087",
+			"00000000-0000-4000-b000-000000000088",
+		];
+		const sameDayCreatedAt = new Date().toISOString();
+		for (const [index, id] of readIds.entries()) {
+			await insertInput({
+				id,
+				userId: SEED.testUser.id,
+				topicId: topic.id,
+				title: `同日既読${index + 1}`,
+				body: `本文${index + 1}`,
+				status: "read",
+				readAt: sameDayCreatedAt,
+				createdAt: sameDayCreatedAt,
+			});
+		}
+
+		mockDailyInputAi(VALID_INPUTS_JSON);
+		await consumeDailyInputMessage({
+			topicId: topic.id,
+			userId: SEED.testUser.id,
+			jstDate: jstToday(),
+		});
+
+		const topicInputsRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
+				headers: { cookie },
+			}),
+		);
+		const topicInputs = (await topicInputsRes.json()) as {
+			inputs: Array<{ status: string }>;
+		};
+		expect(topicInputs.inputs).toHaveLength(3);
+		expect(topicInputs.inputs.every((row) => row.status === "unread")).toBe(true);
+	});
+
 	it("does not regenerate on the same JST day when three reads fill the set", async () => {
 		const { cookie } = await loginUser();
 		const topic = await createTopic(cookie, "倫理", "ケアの原則");

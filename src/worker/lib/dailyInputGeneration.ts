@@ -277,7 +277,11 @@ export async function processDailyInputQueueMessage(
     neededCount = DAILY_INPUT_CURRENT_SET_TARGET;
     replaceDailySet = true;
   } else if (state.currentCount < DAILY_INPUT_CURRENT_SET_TARGET) {
-    neededCount = DAILY_INPUT_CURRENT_SET_TARGET - state.currentCount;
+    if (hadUnarchivedRead && unreadCount === 0) {
+      neededCount = DAILY_INPUT_CURRENT_SET_TARGET - unreadCount;
+    } else {
+      neededCount = DAILY_INPUT_CURRENT_SET_TARGET - state.currentCount;
+    }
   } else {
     return "ack";
   }
