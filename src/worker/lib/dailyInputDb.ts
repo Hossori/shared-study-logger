@@ -79,6 +79,21 @@ export function currentJstDate(now: Date = new Date()): string {
   return jstDate;
 }
 
+export async function countUnreadForTopic(
+  db: D1Database,
+  topicId: string,
+): Promise<number> {
+  const row = await db
+    .prepare(
+      `SELECT COUNT(*) AS count
+       FROM daily_inputs
+       WHERE topic_id = ? AND status = 'unread'`,
+    )
+    .bind(topicId)
+    .first<{ count: number }>();
+  return Number(row?.count ?? 0);
+}
+
 async function countCurrentSetForTopic(
   db: D1Database,
   topicId: string,
@@ -664,9 +679,17 @@ export async function listTopicsNeedingGeneration(
            WHERE l.topic_id = p.id AND l.jst_date = ?
          )
          AND (
-           EXISTS (
-             SELECT 1 FROM daily_inputs i
-             WHERE i.topic_id = p.id AND i.status = 'read' AND i.archived_at IS NULL
+           (
+             EXISTS (
+               SELECT 1 FROM daily_inputs i
+               WHERE i.topic_id = p.id
+                 AND i.status = 'read'
+                 AND i.archived_at IS NULL
+             )
+             AND NOT EXISTS (
+               SELECT 1 FROM daily_inputs i
+               WHERE i.topic_id = p.id AND i.status = 'unread'
+             )
            )
            OR (
              SELECT COUNT(*) FROM daily_inputs i

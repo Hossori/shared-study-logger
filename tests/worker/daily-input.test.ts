@@ -23,6 +23,16 @@ function jstToday(): string {
 	return value;
 }
 
+function jstOffsetDays(days: number): string {
+	const instant = new Date();
+	instant.setUTCDate(instant.getUTCDate() + days);
+	const value = formatJstDate(instant);
+	if (!value) {
+		throw new Error("jst date");
+	}
+	return value;
+}
+
 async function loginUser() {
 	return loginAs(workerFetch, SEED.testUser.email, SEED.testUser.password);
 }
@@ -367,6 +377,110 @@ describe("daily input routes and jobs", () => {
 		expect(unsaveBody.input.readAt).toBeTruthy();
 		expect(unsaveBody.input.readAt).not.toBe(readBody.input.readAt);
 		expect(unsaveBody.input.archivedAt).toBeTruthy();
+	});
+
+	it("archives three unarchived reads and saves a new set on the next JST day", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "化学", "反応式");
+		const readIds = [
+			"00000000-0000-4000-b000-000000000061",
+			"00000000-0000-4000-b000-000000000062",
+			"00000000-0000-4000-b000-000000000063",
+		];
+		for (const [index, id] of readIds.entries()) {
+			await insertInput({
+				id,
+				userId: SEED.testUser.id,
+				topicId: topic.id,
+				title: `既読${index + 1}`,
+				body: `本文${index + 1}`,
+				status: "read",
+				readAt: "2026-12-28T00:00:00.000Z",
+			});
+		}
+
+		const nextJstDate = jstOffsetDays(1);
+		mockDailyInputAi(VALID_INPUTS_JSON);
+		await consumeDailyInputMessage({
+			topicId: topic.id,
+			userId: SEED.testUser.id,
+			jstDate: nextJstDate,
+		});
+
+		const archiveRes = await workerFetch(
+			new Request("http://example.com/api/daily-inputs?status=read", {
+				headers: { cookie },
+			}),
+		);
+		const archiveBody = (await archiveRes.json()) as { inputs: Array<{ id: string }> };
+		for (const id of readIds) {
+			expect(archiveBody.inputs.some((row) => row.id === id)).toBe(true);
+		}
+
+		const unreadRes = await workerFetch(
+			new Request("http://example.com/api/daily-inputs?status=unread", {
+				headers: { cookie },
+			}),
+		);
+		const unreadBody = (await unreadRes.json()) as {
+			inputs: Array<{ topicId: string | null }>;
+		};
+		expect(
+			unreadBody.inputs.filter((row) => row.topicId === topic.id),
+		).toHaveLength(3);
+
+		const topicInputsRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
+				headers: { cookie },
+			}),
+		);
+		const topicInputs = (await topicInputsRes.json()) as {
+			inputs: Array<{ status: string }>;
+		};
+		expect(topicInputs.inputs).toHaveLength(3);
+		expect(topicInputs.inputs.every((row) => row.status === "unread")).toBe(true);
+	});
+
+	it("does not archive reads when generation yields no savable items", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "生物", "細胞");
+		const inputId = "00000000-0000-4000-b000-000000000071";
+		await insertInput({
+			id: inputId,
+			userId: SEED.testUser.id,
+			topicId: topic.id,
+			title: "既読のみ",
+			body: "本文",
+			status: "read",
+			readAt: "2026-12-28T00:00:00.000Z",
+		});
+
+		mockDailyInputAi("{}");
+		await consumeDailyInputMessage({
+			topicId: topic.id,
+			userId: SEED.testUser.id,
+			jstDate: jstOffsetDays(1),
+		});
+
+		const archiveRes = await workerFetch(
+			new Request("http://example.com/api/daily-inputs?status=read", {
+				headers: { cookie },
+			}),
+		);
+		const archiveBody = (await archiveRes.json()) as { inputs: Array<{ id: string }> };
+		expect(archiveBody.inputs).toHaveLength(0);
+
+		const topicInputsRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
+				headers: { cookie },
+			}),
+		);
+		const topicInputs = (await topicInputsRes.json()) as {
+			inputs: Array<{ id: string; status: string }>;
+		};
+		expect(topicInputs.inputs).toHaveLength(1);
+		expect(topicInputs.inputs[0]?.id).toBe(inputId);
+		expect(topicInputs.inputs[0]?.status).toBe("read");
 	});
 
 	it("keeps read items off archive until generation archives them", async () => {

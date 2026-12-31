@@ -12,6 +12,7 @@ import {
 import type { PushQueueMessage } from "./push";
 import {
   archiveUnarchivedReadForTopic,
+  countUnreadForTopic,
   currentJstDate,
   DAILY_INPUT_CURRENT_SET_TARGET,
   DAILY_INPUT_RECENT_TITLE_LIMIT,
@@ -253,17 +254,24 @@ export async function processDailyInputQueueMessage(
   }
 
   const hadUnarchivedRead = await hasUnarchivedReadForTopic(env.DB, topic.id);
+  const unreadCount = await countUnreadForTopic(env.DB, topic.id);
 
   const state = await getTopicGenerationState(
     env.DB,
     topic.id,
     message.jstDate,
   );
-  if (state.currentCount >= DAILY_INPUT_CURRENT_SET_TARGET) {
-    return "ack";
-  }
 
-  const neededCount = DAILY_INPUT_CURRENT_SET_TARGET - state.currentCount;
+  let neededCount: number;
+  if (state.currentCount >= DAILY_INPUT_CURRENT_SET_TARGET) {
+    if (hadUnarchivedRead && unreadCount === 0) {
+      neededCount = DAILY_INPUT_CURRENT_SET_TARGET;
+    } else {
+      return "ack";
+    }
+  } else {
+    neededCount = DAILY_INPUT_CURRENT_SET_TARGET - state.currentCount;
+  }
   const existingInputs = await listTopicInputsForDuplicateCheck(
     env.DB,
     topic.id,
@@ -301,7 +309,7 @@ export async function processDailyInputQueueMessage(
     return "ack";
   }
 
-  if (hadUnarchivedRead) {
+  if (hadUnarchivedRead && unreadCount === 0) {
     await archiveUnarchivedReadForTopic(env.DB, topic.id);
   }
 
