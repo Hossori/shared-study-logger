@@ -14,6 +14,7 @@ import {
   archiveUnarchivedReadForTopic,
   countUnreadForTopic,
   currentJstDate,
+  deleteUnreadForTopic,
   DAILY_INPUT_CURRENT_SET_TARGET,
   DAILY_INPUT_RECENT_TITLE_LIMIT,
   getDailyInputTopicRow,
@@ -21,6 +22,7 @@ import {
   hasDailyInputGenerationLock,
   hasUnarchivedReadForTopic,
   insertDailyInputGenerationLock,
+  isNewJstProcessingDayForTopic,
   insertGeneratedInputs,
   listTopicInputsForDuplicateCheck,
   listTopicsNeedingGeneration,
@@ -262,15 +264,27 @@ export async function processDailyInputQueueMessage(
     message.jstDate,
   );
 
+  const isNewJstDay = await isNewJstProcessingDayForTopic(
+    env.DB,
+    topic.id,
+    message.jstDate,
+  );
+  const shouldReplaceDailySet =
+    hadUnarchivedRead &&
+    isNewJstDay &&
+    (unreadCount > 0 ||
+      (unreadCount === 0 &&
+        state.currentCount >= DAILY_INPUT_CURRENT_SET_TARGET));
+
   let neededCount: number;
-  if (state.currentCount >= DAILY_INPUT_CURRENT_SET_TARGET) {
-    if (hadUnarchivedRead && unreadCount === 0) {
-      neededCount = DAILY_INPUT_CURRENT_SET_TARGET;
-    } else {
-      return "ack";
-    }
-  } else {
+  let replaceDailySet = false;
+  if (shouldReplaceDailySet) {
+    neededCount = DAILY_INPUT_CURRENT_SET_TARGET;
+    replaceDailySet = true;
+  } else if (state.currentCount < DAILY_INPUT_CURRENT_SET_TARGET) {
     neededCount = DAILY_INPUT_CURRENT_SET_TARGET - state.currentCount;
+  } else {
+    return "ack";
   }
   const existingInputs = await listTopicInputsForDuplicateCheck(
     env.DB,
@@ -309,7 +323,14 @@ export async function processDailyInputQueueMessage(
     return "ack";
   }
 
-  if (hadUnarchivedRead && unreadCount === 0) {
+  if (replaceDailySet) {
+    if (hadUnarchivedRead) {
+      await archiveUnarchivedReadForTopic(env.DB, topic.id);
+    }
+    if (unreadCount > 0) {
+      await deleteUnreadForTopic(env.DB, topic.id);
+    }
+  } else if (hadUnarchivedRead && unreadCount === 0) {
     await archiveUnarchivedReadForTopic(env.DB, topic.id);
   }
 

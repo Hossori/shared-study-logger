@@ -556,6 +556,67 @@ export async function archiveUnarchivedReadForTopic(
     .run();
 }
 
+export async function maxGenerationLockJstDateForTopic(
+  db: D1Database,
+  topicId: string,
+): Promise<string | null> {
+  const row = await db
+    .prepare(
+      `SELECT MAX(jst_date) AS jst_date
+       FROM daily_input_generation_locks
+       WHERE topic_id = ?`,
+    )
+    .bind(topicId)
+    .first<{ jst_date: string | null }>();
+  return row?.jst_date ?? null;
+}
+
+export async function minCurrentSetJstDateForTopic(
+  db: D1Database,
+  topicId: string,
+): Promise<string | null> {
+  const row = await db
+    .prepare(
+      `SELECT MIN(created_at) AS created_at
+       FROM daily_inputs
+       WHERE topic_id = ?
+         AND (
+           status = 'unread'
+           OR (status = 'read' AND archived_at IS NULL)
+         )`,
+    )
+    .bind(topicId)
+    .first<{ created_at: string | null }>();
+  if (!row?.created_at) {
+    return null;
+  }
+  return formatJstDate(new Date(row.created_at));
+}
+
+export async function isNewJstProcessingDayForTopic(
+  db: D1Database,
+  topicId: string,
+  jstDate: string,
+): Promise<boolean> {
+  const maxLock = await maxGenerationLockJstDateForTopic(db, topicId);
+  const minSet = await minCurrentSetJstDateForTopic(db, topicId);
+  const anchor = maxLock ?? minSet;
+  if (anchor === null) {
+    return true;
+  }
+  return jstDate > anchor;
+}
+
+export async function deleteUnreadForTopic(
+  db: D1Database,
+  topicId: string,
+): Promise<void> {
+  await db
+    .prepare(`DELETE FROM daily_inputs WHERE topic_id = ? AND status = 'unread'`)
+    .bind(topicId)
+    .run();
+}
+
 export async function hasUnarchivedReadForTopic(
   db: D1Database,
   topicId: string,
@@ -679,17 +740,11 @@ export async function listTopicsNeedingGeneration(
            WHERE l.topic_id = p.id AND l.jst_date = ?
          )
          AND (
-           (
-             EXISTS (
-               SELECT 1 FROM daily_inputs i
-               WHERE i.topic_id = p.id
-                 AND i.status = 'read'
-                 AND i.archived_at IS NULL
-             )
-             AND NOT EXISTS (
-               SELECT 1 FROM daily_inputs i
-               WHERE i.topic_id = p.id AND i.status = 'unread'
-             )
+           EXISTS (
+             SELECT 1 FROM daily_inputs i
+             WHERE i.topic_id = p.id
+               AND i.status = 'read'
+               AND i.archived_at IS NULL
            )
            OR (
              SELECT COUNT(*) FROM daily_inputs i

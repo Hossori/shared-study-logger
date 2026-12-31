@@ -64,6 +64,15 @@ async function createTopic(
 	return body.topic;
 }
 
+async function insertGenerationLock(topicId: string, jstDate: string): Promise<void> {
+	await env.DB.prepare(
+		`INSERT INTO daily_input_generation_locks (topic_id, jst_date, created_at)
+     VALUES (?, ?, ?)`,
+	)
+		.bind(topicId, jstDate, "2026-12-28T00:00:00.000Z")
+		.run();
+}
+
 async function insertInput(input: {
 	id: string;
 	userId: string;
@@ -377,6 +386,115 @@ describe("daily input routes and jobs", () => {
 		expect(unsaveBody.input.readAt).toBeTruthy();
 		expect(unsaveBody.input.readAt).not.toBe(readBody.input.readAt);
 		expect(unsaveBody.input.archivedAt).toBeTruthy();
+	});
+
+	it("does not regenerate on the same JST day when three reads fill the set", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "倫理", "ケアの原則");
+		const readIds = [
+			"00000000-0000-4000-b000-000000000081",
+			"00000000-0000-4000-b000-000000000082",
+			"00000000-0000-4000-b000-000000000083",
+		];
+		const sameDayCreatedAt = new Date().toISOString();
+		for (const [index, id] of readIds.entries()) {
+			await insertInput({
+				id,
+				userId: SEED.testUser.id,
+				topicId: topic.id,
+				title: `同日既読${index + 1}`,
+				body: `本文${index + 1}`,
+				status: "read",
+				readAt: sameDayCreatedAt,
+				createdAt: sameDayCreatedAt,
+			});
+		}
+
+		const run = mockDailyInputAi(VALID_INPUTS_JSON);
+		const { ack } = await consumeDailyInputMessage({
+			topicId: topic.id,
+			userId: SEED.testUser.id,
+			jstDate: jstToday(),
+		});
+		expect(ack).toHaveBeenCalledOnce();
+		expect(run).not.toHaveBeenCalled();
+
+		const topicInputsRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
+				headers: { cookie },
+			}),
+		);
+		const topicInputs = (await topicInputsRes.json()) as {
+			inputs: Array<{ id: string; status: string }>;
+		};
+		expect(topicInputs.inputs).toHaveLength(3);
+		expect(topicInputs.inputs.every((row) => row.status === "read")).toBe(true);
+	});
+
+	it("archives a mixed set and saves three new items on the next JST day", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "情報", "検索のコツ");
+		await insertGenerationLock(topic.id, jstOffsetDays(-1));
+		await insertInput({
+			id: "00000000-0000-4000-b000-000000000091",
+			userId: SEED.testUser.id,
+			topicId: topic.id,
+			title: "既読",
+			body: "既読本文",
+			status: "read",
+			readAt: "2026-12-30T00:00:00.000Z",
+		});
+		await insertInput({
+			id: "00000000-0000-4000-b000-000000000092",
+			userId: SEED.testUser.id,
+			topicId: topic.id,
+			title: "未読1",
+			body: "未読本文1",
+			status: "unread",
+		});
+		await insertInput({
+			id: "00000000-0000-4000-b000-000000000093",
+			userId: SEED.testUser.id,
+			topicId: topic.id,
+			title: "未読2",
+			body: "未読本文2",
+			status: "unread",
+		});
+
+		mockDailyInputAi(VALID_INPUTS_JSON);
+		await consumeDailyInputMessage({
+			topicId: topic.id,
+			userId: SEED.testUser.id,
+			jstDate: jstToday(),
+		});
+
+		const archiveRes = await workerFetch(
+			new Request("http://example.com/api/daily-inputs?status=read", {
+				headers: { cookie },
+			}),
+		);
+		const archiveBody = (await archiveRes.json()) as { inputs: Array<{ id: string }> };
+		expect(
+			archiveBody.inputs.some(
+				(row) => row.id === "00000000-0000-4000-b000-000000000091",
+			),
+		).toBe(true);
+
+		const topicInputsRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
+				headers: { cookie },
+			}),
+		);
+		const topicInputs = (await topicInputsRes.json()) as {
+			inputs: Array<{ id: string; status: string }>;
+		};
+		expect(topicInputs.inputs).toHaveLength(3);
+		expect(topicInputs.inputs.every((row) => row.status === "unread")).toBe(true);
+		expect(
+			topicInputs.inputs.some(
+				(row) => row.id === "00000000-0000-4000-b000-000000000092",
+			),
+		).toBe(false);
 	});
 
 	it("archives three unarchived reads and saves a new set on the next JST day", async () => {
