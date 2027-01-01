@@ -35,7 +35,7 @@
     "cf": "^1.4.0",
     "eslint": "9.39.2",
     "eslint-plugin-react-hooks": "7.1.1",
-    "eslint-plugin-react-refresh": "0.4.24",
+    "eslint-plugin-react-refresh": "0.5.8",
     "globals": "16.5.0",
     "lint-staged": "^17.3.0",
     "orval": "8.39.0",
