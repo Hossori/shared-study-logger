@@ -1,5 +1,5 @@
 /**
- * デイリーインプット の文字数・URL・重複・JST 日付・生成 JSON 検証。
+ * デイリーインプット の文字数・JST 日付・生成 JSON 検証。
  * Worker とフォームが同じ規則を使うための純関数。
  */
 import { z } from "zod";
@@ -16,8 +16,6 @@ export const DAILY_INPUT_GENERATED_TITLE_MIN_GRAPHEMES = 1;
 export const DAILY_INPUT_GENERATED_TITLE_MAX_GRAPHEMES = 40;
 export const DAILY_INPUT_GENERATED_BODY_MIN_GRAPHEMES_EXCLUDING_URLS = 1;
 export const DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS = 160;
-export const DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_INCLUDING_URLS = 400;
-export const DAILY_INPUT_GENERATED_URL_MAX_COUNT = 2;
 
 /** INSERT 前の DB 側上限（書記素）。超過分は末尾から切る。 */
 export const DAILY_INPUT_STORED_TITLE_MAX_GRAPHEMES = 200;
@@ -25,11 +23,10 @@ export const DAILY_INPUT_STORED_BODY_MAX_GRAPHEMES = 2000;
 
 export const DAILY_INPUT_TIME_ZONE = "Asia/Tokyo";
 
-/** URL 末尾から除く約物。計画の `.,)、」`。 */
+/** URL 末尾から除く約物。 */
 const URL_TRAILING_PUNCTUATION = new Set([".", ",", ")", "、", "」"]);
 
 const HTTP_URL_PATTERN = /https?:\/\/[^\s]+/gi;
-const SCHEME_URL_PATTERN = /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s]+/g;
 
 const jstDateFormatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: DAILY_INPUT_TIME_ZONE,
@@ -63,10 +60,6 @@ function trimUrlTrailingPunctuation(raw: string): string {
   return raw.slice(0, end);
 }
 
-function isHttpOrHttpsUrl(url: string): boolean {
-  return /^https?:\/\//i.test(url);
-}
-
 /** `https?://` から空白または文末までの URL を抜き出す。末尾の `.,)、」` は含めない。 */
 export function extractHttpUrls(text: string): string[] {
   const urls: string[] = [];
@@ -79,34 +72,6 @@ export function extractHttpUrls(text: string): string[] {
   return urls;
 }
 
-/**
- * `http` / `https` 以外の `scheme://` を抜き出す。
- * 生成物ではこれらを保存しない。
- */
-export function extractDisallowedSchemeUrls(text: string): string[] {
-  const urls: string[] = [];
-  for (const match of text.matchAll(SCHEME_URL_PATTERN)) {
-    const trimmed = trimUrlTrailingPunctuation(match[0]);
-    if (trimmed.length > 0 && !isHttpOrHttpsUrl(trimmed)) {
-      urls.push(trimmed);
-    }
-  }
-  return urls;
-}
-
-/** http / https URL を除いた文字列。末尾約物は残す。 */
-export function stripHttpUrls(text: string): string {
-  return text.replace(HTTP_URL_PATTERN, (matched) => {
-    const url = trimUrlTrailingPunctuation(matched);
-    return matched.slice(url.length);
-  });
-}
-
-/** URL を除いた書記素クラスタ数。生成物本文の上限判定に使う。 */
-export function countGraphemeClustersExcludingUrls(text: string): number {
-  return countGraphemeClusters(stripHttpUrls(text));
-}
-
 export function isGraphemeCountInRange(
   text: string,
   min: number,
@@ -114,36 +79,6 @@ export function isGraphemeCountInRange(
 ): boolean {
   const count = countGraphemeClusters(text);
   return count >= min && count <= max;
-}
-
-/**
- * 重複判定用の正規化。NFKC、trim、連続空白の圧縮、ASCII の小文字化。
- */
-export function normalizeInputText(text: string): string {
-  return text
-    .normalize("NFKC")
-    .trim()
-    .replace(/\s+/g, " ")
-    .replace(/[A-Z]/g, (character) => character.toLowerCase());
-}
-
-/** 本文は URL を除いてから正規化する。 */
-export function normalizeInputBodyForDuplicate(body: string): string {
-  return normalizeInputText(stripHttpUrls(body));
-}
-
-export function isDuplicateGeneratedInputItem(
-  candidate: GeneratedInputItem,
-  existing: readonly GeneratedInputItem[],
-): boolean {
-  const title = normalizeInputText(candidate.title);
-  const body = normalizeInputBodyForDuplicate(candidate.body);
-  return existing.some((item) => {
-    return (
-      normalizeInputText(item.title) === title ||
-      normalizeInputBodyForDuplicate(item.body) === body
-    );
-  });
 }
 
 /** `Asia/Tokyo` の `YYYY-MM-DD`。不正な Date は `null`。 */

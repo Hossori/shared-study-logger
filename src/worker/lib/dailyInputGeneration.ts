@@ -33,6 +33,9 @@ export const DAILY_INPUT_ALLOWED_MODELS = [
 ] as const;
 export const DAILY_INPUT_MAX_TOKENS = 800;
 
+/** `cloudflare.config.ts` の daily-input Queue `maxRetries` と一致させる。 */
+export const DAILY_INPUT_QUEUE_MAX_RETRIES = 3;
+
 export interface DailyInputQueueMessage {
   topicId: string;
   userId: string;
@@ -339,6 +342,17 @@ export async function processDailyInputQueueMessage(
   return "ack";
 }
 
+async function markDailyInputQueueFailureFinal(
+  env: Pick<DailyInputGenerationEnv, "DB">,
+  body: unknown,
+): Promise<void> {
+  const parsed = parseDailyInputQueueMessage(body);
+  if (!parsed) {
+    return;
+  }
+  await setDailyInputGenerationNeedsRetry(env.DB, parsed.topicId, true);
+}
+
 export async function processDailyInputQueueBatch(
   batch: MessageBatch<unknown>,
   env: Env,
@@ -353,7 +367,12 @@ export async function processDailyInputQueueBatch(
     }
 
     if (outcome === "retry") {
-      message.retry();
+      if (message.attempts > DAILY_INPUT_QUEUE_MAX_RETRIES) {
+        await markDailyInputQueueFailureFinal(env, message.body);
+        message.ack();
+      } else {
+        message.retry();
+      }
     } else {
       message.ack();
     }

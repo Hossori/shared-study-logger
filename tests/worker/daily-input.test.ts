@@ -2,9 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "cloudflare:workers";
 import { formatJstDate } from "@shared/daily-input";
 import {
+	DAILY_INPUT_QUEUE_MAX_RETRIES,
 	processDailyInputSchedule,
 	processDailyInputQueueBatch,
 } from "../../src/worker/lib/dailyInputGeneration";
+import {
+	countGraphemeClusters,
+	DAILY_INPUT_STORED_BODY_MAX_GRAPHEMES,
+	DAILY_INPUT_STORED_TITLE_MAX_GRAPHEMES,
+	offsetJstDate,
+} from "@shared/daily-input";
 import * as dailyInputDb from "../../src/worker/lib/dailyInputDb";
 import { loginAs, SEED, seedMinimalDb, workerFetch } from "./helpers";
 
@@ -128,7 +135,10 @@ function mockDailyInputAi(content: string | null) {
 	return run;
 }
 
-async function consumeDailyInputMessage(body: unknown): Promise<{
+async function consumeDailyInputMessage(
+	body: unknown,
+	attempts = 1,
+): Promise<{
 	ack: ReturnType<typeof vi.fn>;
 	retry: ReturnType<typeof vi.fn>;
 }> {
@@ -140,7 +150,7 @@ async function consumeDailyInputMessage(body: unknown): Promise<{
 				{
 					id: "daily-input-message-id",
 					timestamp: new Date("2026-12-29T00:00:00.000Z"),
-					attempts: 1,
+					attempts,
 					body,
 					ack,
 					retry,
@@ -154,6 +164,10 @@ async function consumeDailyInputMessage(body: unknown): Promise<{
 		env,
 	);
 	return { ack, retry };
+}
+
+function repeatGrapheme(character: string, count: number): string {
+	return character.repeat(count);
 }
 
 describe("daily input routes and jobs", () => {
@@ -1222,6 +1236,252 @@ describe("daily input routes and jobs", () => {
 			}),
 		);
 		expect(retryRes.status).toBe(409);
+	});
+
+	it("truncates over-limit title and body to 200 and 2000 graphemes on save", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "長文", "保存上限");
+		const longTitle = repeatGrapheme("題", DAILY_INPUT_STORED_TITLE_MAX_GRAPHEMES + 10);
+		const longBody = repeatGrapheme("文", DAILY_INPUT_STORED_BODY_MAX_GRAPHEMES + 20);
+		mockDailyInputAi(
+			JSON.stringify({
+				inputs: [
+					{ title: longTitle, body: longBody },
+					{ title: "補助", body: "2件目です。" },
+					{ title: "補助2", body: "3件目です。" },
+				],
+			}),
+		);
+
+		const { ack } = await consumeDailyInputMessage({
+			topicId: topic.id,
+			userId: SEED.testUser.id,
+			jstDate: jstToday(),
+		});
+		expect(ack).toHaveBeenCalledOnce();
+
+		const rows = await env.DB.prepare(
+			`SELECT title, body FROM daily_inputs WHERE topic_id = ? ORDER BY created_at`,
+		)
+			.bind(topic.id)
+			.all<{ title: string; body: string }>();
+		const saved = rows.results?.[0];
+		expect(saved).toBeDefined();
+		expect(countGraphemeClusters(saved!.title)).toBe(
+			DAILY_INPUT_STORED_TITLE_MAX_GRAPHEMES,
+		);
+		expect(countGraphemeClusters(saved!.body)).toBe(
+			DAILY_INPUT_STORED_BODY_MAX_GRAPHEMES,
+		);
+		expect(saved!.title).toBe(longTitle.slice(0, DAILY_INPUT_STORED_TITLE_MAX_GRAPHEMES));
+	});
+
+	it("includes existing titles in the generation prompt", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "国語", "語彙");
+		await insertInput({
+			id: "00000000-0000-4000-b000-0000000000b1",
+			userId: SEED.testUser.id,
+			topicId: topic.id,
+			title: "既出の題名",
+			body: "既存本文",
+			status: "unread",
+		});
+		const run = mockDailyInputAi(VALID_INPUTS_JSON);
+		await consumeDailyInputMessage({
+			topicId: topic.id,
+			userId: SEED.testUser.id,
+			jstDate: jstToday(),
+		});
+		const callInput = run.mock.calls[0]?.[1] as {
+			messages: Array<{ role: string; content: string }>;
+		};
+		const userContent = callInput.messages.find((m) => m.role === "user")?.content;
+		expect(userContent).toContain("既出の題名");
+		expect(userContent).toContain("除外する既存題名");
+	});
+
+	it("rejects retry before 06:00 JST when the previous day completed", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "数学", "関数");
+		const today = jstToday();
+		const yesterday = offsetJstDate(today, -1);
+		expect(yesterday).not.toBeNull();
+		await insertGenerationLock(topic.id, yesterday!);
+		await markTopicGenerationNeedsRetry(topic.id);
+		await insertInput({
+			id: "00000000-0000-4000-b000-0000000000c1",
+			userId: SEED.testUser.id,
+			topicId: topic.id,
+			title: "唯一の未読",
+			body: "本文",
+			status: "unread",
+		});
+
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date(`${today}T05:30:00+09:00`));
+		try {
+			const readRes = await workerFetch(
+				new Request(
+					"http://example.com/api/daily-inputs/00000000-0000-4000-b000-0000000000c1/read",
+					{ method: "POST", headers: { cookie } },
+				),
+			);
+			expect(readRes.status).toBe(200);
+
+			const retryRes = await workerFetch(
+				new Request(`http://example.com/api/daily-input/topics/${topic.id}/retry`, {
+					method: "POST",
+					headers: { cookie },
+				}),
+			);
+			expect(retryRes.status).toBe(409);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("allows retry before 06:00 JST when the previous day did not complete", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "物理", "力学");
+		const today = jstToday();
+		await markTopicGenerationNeedsRetry(topic.id);
+
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date(`${today}T05:30:00+09:00`));
+		try {
+			const send = mockDailyInputQueueSend();
+			send.mockClear();
+			const retryRes = await workerFetch(
+				new Request(`http://example.com/api/daily-input/topics/${topic.id}/retry`, {
+					method: "POST",
+					headers: { cookie },
+				}),
+			);
+			expect(retryRes.status).toBe(200);
+			expect(send).toHaveBeenCalledOnce();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("sets generation_needs_retry after queue retries are exhausted on AI failure", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "化学", "反応");
+		const run = vi.fn().mockRejectedValue(new Error("ai down"));
+		Object.assign(env, { AI: { run } });
+
+		const finalAttempt = DAILY_INPUT_QUEUE_MAX_RETRIES + 1;
+		const { ack, retry } = await consumeDailyInputMessage(
+			{
+				topicId: topic.id,
+				userId: SEED.testUser.id,
+				jstDate: jstToday(),
+			},
+			finalAttempt,
+		);
+		expect(retry).not.toHaveBeenCalled();
+		expect(ack).toHaveBeenCalledOnce();
+
+		const flag = await env.DB.prepare(
+			`SELECT generation_needs_retry FROM daily_input_topics WHERE id = ?`,
+		)
+			.bind(topic.id)
+			.first<{ generation_needs_retry: number }>();
+		expect(Number(flag?.generation_needs_retry)).toBe(1);
+
+		const topicRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}`, {
+				headers: { cookie },
+			}),
+		);
+		const topicBody = (await topicRes.json()) as { topic: { canRetry: boolean } };
+		expect(topicBody.topic.canRetry).toBe(true);
+
+		const retryRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/retry`, {
+				method: "POST",
+				headers: { cookie },
+			}),
+		);
+		expect(retryRes.status).toBe(200);
+	});
+
+	it("does not set generation_needs_retry on transient queue retry", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "生物", "細胞");
+		const run = vi.fn().mockRejectedValue(new Error("ai down"));
+		Object.assign(env, { AI: { run } });
+
+		const { retry } = await consumeDailyInputMessage(
+			{
+				topicId: topic.id,
+				userId: SEED.testUser.id,
+				jstDate: jstToday(),
+			},
+			1,
+		);
+		expect(retry).toHaveBeenCalledOnce();
+
+		const flag = await env.DB.prepare(
+			`SELECT generation_needs_retry FROM daily_input_topics WHERE id = ?`,
+		)
+			.bind(topic.id)
+			.first<{ generation_needs_retry: number }>();
+		expect(Number(flag?.generation_needs_retry ?? 0)).toBe(0);
+	});
+
+	it("sets generation_needs_retry when create-time enqueue fails", async () => {
+		const send = vi
+			.spyOn(env.DAILY_INPUT_QUEUE, "send")
+			.mockRejectedValue(new Error("queue down"));
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "地学", "火山");
+		expect(send).toHaveBeenCalled();
+
+		const flag = await env.DB.prepare(
+			`SELECT generation_needs_retry FROM daily_input_topics WHERE id = ?`,
+		)
+			.bind(topic.id)
+			.first<{ generation_needs_retry: number }>();
+		expect(Number(flag?.generation_needs_retry)).toBe(1);
+
+		const topicRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}`, {
+				headers: { cookie },
+			}),
+		);
+		const body = (await topicRes.json()) as { topic: { canRetry: boolean } };
+		expect(body.topic.canRetry).toBe(true);
+	});
+
+	it("sets generation_needs_retry after insert failure exhausts queue retries", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "保健", "睡眠");
+		mockDailyInputAi(VALID_INPUTS_JSON);
+		const insertSpy = vi
+			.spyOn(dailyInputDb, "insertGeneratedInputs")
+			.mockRejectedValue(new Error("insert failed"));
+		const finalAttempt = DAILY_INPUT_QUEUE_MAX_RETRIES + 1;
+
+		const { ack, retry } = await consumeDailyInputMessage(
+			{
+				topicId: topic.id,
+				userId: SEED.testUser.id,
+				jstDate: jstToday(),
+			},
+			finalAttempt,
+		);
+		insertSpy.mockRestore();
+		expect(retry).not.toHaveBeenCalled();
+		expect(ack).toHaveBeenCalledOnce();
+
+		const flag = await env.DB.prepare(
+			`SELECT generation_needs_retry FROM daily_input_topics WHERE id = ?`,
+		)
+			.bind(topic.id)
+			.first<{ generation_needs_retry: number }>();
+		expect(Number(flag?.generation_needs_retry)).toBe(1);
 	});
 
 	it("purges expired archived inputs and enqueues cron generation", async () => {

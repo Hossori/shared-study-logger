@@ -6,9 +6,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { resetMutationIfIdle } from "@/lib/resetMutationIfIdle";
 import DailyInputNav from "./DailyInputNav";
 import InputCard from "./InputCard";
-import { useEffect } from "react";
-import type { Query } from "@tanstack/react-query";
-import type { DailyInputTopicResponse } from "@shared/schemas";
+import { useCallback, useEffect, useRef } from "react";
 import {
   useDailyInputTopicInputsQuery,
   useDailyInputTopicQuery,
@@ -19,21 +17,14 @@ import {
 import { dailyInputErrorMessage } from "./dailyInputErrorMessage";
 import {
   clearDailyInputGenerationWaiting,
-  isDailyInputGenerationWaiting,
   markDailyInputGenerationWaiting,
 } from "./generationWait";
-
-const GENERATION_POLL_MS = 2000;
-
-function dailyInputTopicGenerationPollInterval(topicId: string) {
-  return (query: Query<DailyInputTopicResponse, Error>) => {
-    const topic = query.state.data?.topic;
-    const waiting =
-      isDailyInputGenerationWaiting(topicId) &&
-      !(topic?.lockedToday || topic?.canRetry);
-    return waiting ? GENERATION_POLL_MS : false;
-  };
-}
+import {
+  dailyInputGenerationPollIntervalMs,
+  shouldEndDailyInputGenerationWait,
+} from "./generationPoll";
+import { useDailyInputGenerationWaiting } from "./useDailyInputGenerationWaiting";
+import type { DailyInputTopic } from "@shared/schemas";
 
 interface DailyInputTopicDetailProps {
   topicId: string;
@@ -42,30 +33,58 @@ interface DailyInputTopicDetailProps {
 export default function DailyInputTopicDetail({
   topicId,
 }: DailyInputTopicDetailProps) {
-  const topicPollInterval = dailyInputTopicGenerationPollInterval(topicId);
-  const inputsPollInterval = isDailyInputGenerationWaiting(topicId)
-    ? GENERATION_POLL_MS
-    : false;
+  const waitingGeneration = useDailyInputGenerationWaiting(topicId);
+  const pollInterval = dailyInputGenerationPollIntervalMs(waitingGeneration);
+
+  const awaitingRetryOutcomeRef = useRef(false);
+  const baselineRef = useRef<{
+    updatedAt: string;
+    currentCount: number;
+  } | null>(null);
 
   const topicQuery = useDailyInputTopicQuery(topicId, {
-    refetchInterval: topicPollInterval,
+    refetchInterval: pollInterval,
   });
   const inputsQuery = useDailyInputTopicInputsQuery(topicId, {
-    refetchInterval: inputsPollInterval,
+    refetchInterval: pollInterval,
   });
 
+  const topic = topicQuery.data?.topic;
+
+  const clearGenerationWait = useCallback(() => {
+    clearDailyInputGenerationWaiting(topicId);
+    awaitingRetryOutcomeRef.current = false;
+    baselineRef.current = null;
+  }, [topicId]);
+
+  const beginRetryGenerationWait = (current: DailyInputTopic) => {
+    markDailyInputGenerationWaiting(topicId);
+    awaitingRetryOutcomeRef.current = true;
+    baselineRef.current = {
+      updatedAt: current.updatedAt,
+      currentCount: current.currentCount,
+    };
+  };
+
   useEffect(() => {
-    const topic = topicQuery.data?.topic;
-    if (topic && (topic.lockedToday || topic.canRetry)) {
-      clearDailyInputGenerationWaiting(topicId);
+    if (!topic || !waitingGeneration) {
+      return;
     }
-  }, [topicId, topicQuery.data?.topic]);
+    if (
+      shouldEndDailyInputGenerationWait(topic, {
+        waiting: waitingGeneration,
+        awaitingRetryOutcome: awaitingRetryOutcomeRef.current,
+        baseline: baselineRef.current,
+      })
+    ) {
+      clearGenerationWait();
+    }
+  }, [topic, waitingGeneration, clearGenerationWait]);
 
   const readMutation = useMarkDailyInputReadMutation();
   const saveMutation = useSaveDailyInputMutation();
   const retryMutation = useRetryDailyInputTopicMutation();
 
-  const topic = topicQuery.data?.topic;
   const inputs = inputsQuery.data?.inputs ?? [];
   const pendingId =
     readMutation.variables ??
@@ -132,7 +151,7 @@ export default function DailyInputTopicDetail({
             disabled={retryMutation.isPending}
             onClick={() => {
               resetMutationIfIdle(retryMutation);
-              markDailyInputGenerationWaiting(topicId);
+              beginRetryGenerationWait(topic);
               void retryMutation.mutateAsync(topicId);
             }}
           >
