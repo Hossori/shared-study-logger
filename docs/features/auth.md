@@ -5,7 +5,8 @@
 ## 不変条件
 
 - 公開の自己登録 API は無い。作成時 role は `USER`。ロール変更は D1 の `UPDATE`
-- パスワードハッシュは `src/worker/lib/auth.ts` と `scripts/seed-users.mjs` で同一（PBKDF2-SHA256、現行 600,000 回。既存行は `users.password_iterations` で検証し、ログイン成功時に再ハッシュする）
+- パスワードハッシュは `src/worker/lib/auth.ts` と `scripts/seed-users.mjs` で同一（PBKDF2-SHA256、100,000 回、32 byte 導出。既存行は `users.password_iterations` で検証する）
+- 本番 Workers の Web Crypto と `node:crypto` は PBKDF2 を 100,000 回までしか実行しない。超えると `NotSupportedError` になる。ローカル実行と worker テストはこの上限を再現しない。反復回数を上げるときは、この上限を超えない実装が先に必要
 - Cookie の `Secure` は `new URL(c.req.url).protocol === "https:"` で判定する（ローカル HTTP でもログインできる）
 - アバターはプリセットのみ（`shared/avatars.ts`）。`null` は Lucide アイコン
 - パスワード変更は `users.session_version` を進め、既存セッションを失効する。操作中の端末には新しい Cookie を発行する

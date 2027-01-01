@@ -2,6 +2,10 @@
 
 大きな技術選定・アーキテクチャ変更の前に確認する。
 
+### パスワードハッシュは PBKDF2 100,000 回
+
+本番 Workers の Web Crypto と `node:crypto` は PBKDF2 を 100,000 回までに制限するため、現行の反復回数をその上限に合わせる。詳細は [features/auth.md](features/auth.md)。
+
 ### Hono / D1 を維持
 
 Python Workers（FastAPI）は無料プランの CPU 制限・コールドスタート・ツールチェーン二重化で不利。PostgreSQL（Hyperdrive）はエッジ恩恵が薄れ運用対象が増えるため、D1（SQLite）を維持する。

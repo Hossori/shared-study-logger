@@ -23,7 +23,6 @@ import {
   DUMMY_LOGIN_SALT_HEX,
   generateSaltHex,
   hashPassword,
-  needsPasswordRehash,
   PBKDF2_ITERATIONS,
   verifyPassword,
 } from "../lib/auth";
@@ -72,18 +71,6 @@ authRoutes.post("/login", async (c) => {
   );
   if (!isValid) {
     return c.json({ error: "invalid_credentials" }, 401);
-  }
-
-  if (needsPasswordRehash(storedIterations)) {
-    const salt = generateSaltHex();
-    const hash = await hashPassword(password, salt);
-    await updateUserPassword(
-      c.env.DB,
-      userRow.id,
-      hash,
-      salt,
-      PBKDF2_ITERATIONS,
-    );
   }
 
   const { token } = await createSession(

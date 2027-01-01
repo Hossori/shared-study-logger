@@ -6,11 +6,6 @@ import {
 	requireAuth,
 	type AuthVariables,
 } from "../../src/worker/middleware/requireAuth";
-import {
-	LEGACY_PBKDF2_ITERATIONS,
-	PBKDF2_ITERATIONS,
-	hashPassword,
-} from "../../src/worker/lib/auth";
 import { loginAs, SEED, seedMinimalDb, workerFetch } from "./helpers";
 
 describe("auth routes", () => {
@@ -123,39 +118,6 @@ describe("auth routes", () => {
 		expect(userRes.status).toBe(403);
 		const body = (await userRes.json()) as { error: string };
 		expect(body.error).toBe("forbidden");
-	});
-
-	it("login rehashes legacy password iterations", async () => {
-		const salt = "00112233445566778899aabbccddeeff";
-		const legacyHash = await hashPassword(
-			SEED.testUser.password,
-			salt,
-			LEGACY_PBKDF2_ITERATIONS,
-		);
-		await env.DB.prepare(
-			"UPDATE users SET password_hash = ?, password_salt = ?, password_iterations = ? WHERE id = ?",
-		)
-			.bind(
-				legacyHash,
-				salt,
-				LEGACY_PBKDF2_ITERATIONS,
-				SEED.testUser.id,
-			)
-			.run();
-
-		const { response } = await loginAs(
-			workerFetch,
-			SEED.testUser.email,
-			SEED.testUser.password,
-		);
-		expect(response.status).toBe(200);
-
-		const row = await env.DB.prepare(
-			"SELECT password_iterations FROM users WHERE id = ?",
-		)
-			.bind(SEED.testUser.id)
-			.first<{ password_iterations: number }>();
-		expect(row?.password_iterations).toBe(PBKDF2_ITERATIONS);
 	});
 
 	it("login rejects bad password", async () => {
