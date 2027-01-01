@@ -7,7 +7,7 @@
  * グループメンバーシップ・学習記録（2つ目のグループに61件: 偶数indexはテストユーザー投稿、
  * 奇数indexは管理者投稿 → test=30 / admin=31）を投入する。
  *
- * パスワードはWeb CryptoのPBKDF2（SHA-256, 600,000 iterations, 32byte導出）で
+ * パスワードはWeb CryptoのPBKDF2（SHA-256, 100,000 iterations, 32byte導出）で
  * ハッシュ化する。これは `src/worker/lib/auth.ts`（backend-auth）で実装される
  * ログイン検証ロジックと同一アルゴリズムを使う想定。
  *
@@ -27,7 +27,7 @@ import path from "node:path";
 
 /** 本番・ローカル D1 の UUID（`cloudflare.config.ts` の DB バインドと一致） */
 const PROD_D1_ID = "de455ad0-4b51-491f-aaab-92e456e0ed37";
-const PBKDF2_ITERATIONS = 600_000;
+const PBKDF2_ITERATIONS = 100_000;
 /** Vite plugin v2 / `vite dev` が使うローカル永続化ディレクトリ（`cf` の既定） */
 const LOCAL_PERSIST_TO = ".cloudflare/state";
 

@@ -2,12 +2,12 @@
  * パスワードハッシュ関連ユーティリティ（Web Crypto PBKDF2）。
  *
  * `scripts/seed-users.mjs` と完全に同一のアルゴリズムでハッシュ化を行う:
- * PBKDF2(SHA-256, 現行 600,000 iterations, 32byte導出)。saltは16byteのランダム値を
- * hex文字列としてDBに保存する。既存行は `password_iterations` で旧反復回数を検証する。
+ * PBKDF2(SHA-256, 100,000 iterations, 32byte導出)。saltは16byteのランダム値を
+ * hex文字列としてDBに保存する。既存行は `password_iterations` で反復回数を検証する。
+ * 本番 Workers の Web Crypto / node:crypto は PBKDF2 を 100,000 回までに制限する。
  */
 
-export const PBKDF2_ITERATIONS = 600_000;
-export const LEGACY_PBKDF2_ITERATIONS = 100_000;
+export const PBKDF2_ITERATIONS = 100_000;
 const DERIVED_KEY_BITLEN = 256; // 32byte
 
 /** 存在しないユーザーでのログイン時も PBKDF2 を走らせるためのダミー値（16byte salt / 32byte hash の hex）。 */
@@ -78,10 +78,6 @@ export async function verifyPassword(
 ): Promise<boolean> {
   const actualHashHex = await hashPassword(password, saltHex, iterations);
   return timingSafeEqualHex(actualHashHex, expectedHashHex);
-}
-
-export function needsPasswordRehash(iterations: number): boolean {
-  return iterations < PBKDF2_ITERATIONS;
 }
 
 function timingSafeEqualHex(a: string, b: string): boolean {
