@@ -15,15 +15,16 @@ CREATE TABLE daily_input_topics (
 CREATE INDEX idx_daily_input_topics_user_id_enabled
   ON daily_input_topics (user_id, enabled);
 
--- daily_inputs.title / body: CHECK は SQLite の length()（UTF-8 上の文字数。書記素クラスタではない）。
--- INSERT 前にアプリで書記素 200 / 2000 へ末尾切り詰めし、数値上限 200 / 2000 を DB でも担保する。
+-- daily_inputs.title / body: CHECK は SQLite の length()（Unicode コードポイント数。画面の文字数とは一致しないことがある）。
+-- INSERT 前にアプリは画面と同じ数え方で題名 200・本文 2000 文字まで末尾切り詰めする。
+-- 1 画面の文字が length() では複数単位になりうる（結合絵文字など）ため、CHECK は 800 / 8000 と余裕を持たせる。
 
 CREATE TABLE daily_inputs (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   topic_id TEXT REFERENCES daily_input_topics (id) ON DELETE SET NULL,
-  title TEXT NOT NULL CHECK (length(title) <= 200),
-  body TEXT NOT NULL CHECK (length(body) <= 2000),
+  title TEXT NOT NULL CHECK (length(title) <= 800),
+  body TEXT NOT NULL CHECK (length(body) <= 8000),
   status TEXT NOT NULL CHECK (status IN ('unread', 'read', 'saved')),
   read_at TEXT,
   saved_at TEXT,

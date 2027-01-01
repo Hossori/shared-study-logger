@@ -22,9 +22,9 @@ Python Workers（FastAPI）は無料プランの CPU 制限・コールドスタ
 
 作成・再試行・Cron は `DAILY_INPUT_QUEUE` に積む。HTTP と Cron は Workers AI を直接呼ばない。Free の CPU 10 ms とサブリクエスト上限を、作成 API でも避けるため。デイリーインプット Queue の `maxBatchSize` は 1。契約は [features/daily-input.md](features/daily-input.md)。
 
-### デイリーインプット の文字数は書記素クラスタ
+### デイリーインプット の文字数は画面と同じ数え方
 
-既存 API の `maxLength` は JS 文字列長。デイリーインプットは日本語前提なので、`Intl.Segmenter` の書記素クラスタを数える。フォーム表示と Worker 検証は `shared/daily-input.ts` を共有する。OAS の `maxLength` はコードポイント上限のままにし、書記素は `shared/schemas.ts` の overlay。
+既存 API の `maxLength` は JS コードポイント上限。デイリーインプットの入力・残り文字数・API 拒否・保存前の切り詰めは、`Intl.Segmenter` で画面の文字数として数える（`shared/grapheme.ts`）。フォームと Worker は `shared/daily-input.ts` を共有する。OAS の `maxLength` はそのままにし、画面の文字数上限は `shared/schemas.ts` の overlay。D1 の CHECK だけは SQLite の `length()` なので、保存 200 / 2000 文字に対し `800` / `8000` と余裕を持たせる。
 
 ### デイリーインプット の重複は正規化一致
 

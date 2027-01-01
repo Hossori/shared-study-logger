@@ -65,7 +65,7 @@
 
 ## デイリーインプット API
 
-生成専用の公開 API は無い。作成・再試行は Queue に積むところまで。他人の ID は 404。トピック名・内容の OAS `maxLength` はコードポイント上限。書記素上限（トピック名 40、内容 500）は `shared/schemas.ts` の overlay。文字数・重複・生成の契約は [features/daily-input.md](features/daily-input.md)。
+生成専用の公開 API は無い。作成・再試行は Queue に積むところまで。他人の ID は 404。トピック名・内容の OAS `maxLength` はコードポイント上限。画面の文字数上限（トピック名 40、内容 500）は `shared/schemas.ts` の overlay。文字数・生成の契約は [features/daily-input.md](features/daily-input.md)。
 
 ## クライアントAPI版
 
