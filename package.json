@@ -12,7 +12,7 @@
     "cn": "^0.5.2",
     "date-fns": "^4.4.0",
     "hono": "^5.0.5",
-    "lucide-react": "^1.95.0",
+    "lucide-react": "^1.96.0",
     "react": "19.2.1",
     "react-day-picker": "^10.0.1",
     "react-dom": "19.2.1",
