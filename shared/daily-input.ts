@@ -21,6 +21,15 @@ export const DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES = 160;
 export const DAILY_INPUT_STORED_TITLE_MAX_GRAPHEMES = 200;
 export const DAILY_INPUT_STORED_BODY_MAX_GRAPHEMES = 2000;
 
+/**
+ * D1 CHECK（SQLite length）用。1 画面の文字が複数コードポイントになりうる。
+ * 結合絵文字（例: 👨‍👩‍👧‍👦）は 7 単位のため、保存上限文字数 × 7 とする。
+ */
+export const DAILY_INPUT_STORED_TITLE_MAX_SQLITE_LENGTH =
+  DAILY_INPUT_STORED_TITLE_MAX_GRAPHEMES * 7;
+export const DAILY_INPUT_STORED_BODY_MAX_SQLITE_LENGTH =
+  DAILY_INPUT_STORED_BODY_MAX_GRAPHEMES * 7;
+
 export const DAILY_INPUT_TIME_ZONE = "Asia/Tokyo";
 
 const jstDateFormatter = new Intl.DateTimeFormat("en-CA", {

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { countGraphemeClusters, truncateGraphemeClusters } from "@shared/grapheme";
 import {
   DAILY_INPUT_STORED_BODY_MAX_GRAPHEMES,
+  DAILY_INPUT_STORED_BODY_MAX_SQLITE_LENGTH,
   DAILY_INPUT_STORED_TITLE_MAX_GRAPHEMES,
+  DAILY_INPUT_STORED_TITLE_MAX_SQLITE_LENGTH,
   DAILY_INPUT_TOPIC_BODY_MAX_GRAPHEMES,
   DAILY_INPUT_TOPIC_TITLE_MAX_GRAPHEMES,
   formatJstDate,
@@ -34,6 +36,27 @@ describe("prepareGeneratedInputItemForStorage", () => {
 
   it("drops empty title or body after trim", () => {
     expect(prepareGeneratedInputItemForStorage({ title: "  ", body: "本文" })).toBeNull();
+  });
+
+  it("fits within D1 CHECK after truncating ZWJ emoji at stored limits", () => {
+    const family = "👨‍👩‍👧‍👦";
+    const sqliteLength = (text: string) => [...text].length;
+    const title = truncateGraphemeClusters(
+      family.repeat(DAILY_INPUT_STORED_TITLE_MAX_GRAPHEMES + 5),
+      DAILY_INPUT_STORED_TITLE_MAX_GRAPHEMES,
+    );
+    const body = truncateGraphemeClusters(
+      family.repeat(DAILY_INPUT_STORED_BODY_MAX_GRAPHEMES + 5),
+      DAILY_INPUT_STORED_BODY_MAX_GRAPHEMES,
+    );
+    expect(sqliteLength(title)).toBeLessThanOrEqual(
+      DAILY_INPUT_STORED_TITLE_MAX_SQLITE_LENGTH,
+    );
+    expect(sqliteLength(body)).toBeLessThanOrEqual(
+      DAILY_INPUT_STORED_BODY_MAX_SQLITE_LENGTH,
+    );
+    expect(countGraphemeClusters(family)).toBe(1);
+    expect(sqliteLength(family)).toBe(7);
   });
 });
 

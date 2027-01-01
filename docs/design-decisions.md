@@ -24,7 +24,7 @@ Python Workers（FastAPI）は無料プランの CPU 制限・コールドスタ
 
 ### デイリーインプット の文字数は画面と同じ数え方
 
-既存 API の `maxLength` は JS コードポイント上限。デイリーインプットの入力・残り文字数・API 拒否・保存前の切り詰めは、`Intl.Segmenter` で画面の文字数として数える（`shared/grapheme.ts`）。フォームと Worker は `shared/daily-input.ts` を共有する。OAS の `maxLength` はそのままにし、画面の文字数上限は `shared/schemas.ts` の overlay。D1 の CHECK だけは SQLite の `length()` なので、保存 200 / 2000 文字に対し `800` / `8000` と余裕を持たせる。
+既存 API の `maxLength` は JS コードポイント上限。デイリーインプットの入力・残り文字数・API 拒否・保存前の切り詰めは、`Intl.Segmenter` で画面の文字数として数える（`shared/grapheme.ts`）。フォームと Worker は `shared/daily-input.ts` を共有する。OAS の `maxLength` はそのままにし、画面の文字数上限は `shared/schemas.ts` の overlay。D1 の CHECK だけは SQLite の `length()` なので、保存 200 / 2000 文字に対し結合絵文字など 1 文字最大 7 コードポイント想定で `1400` / `14000`（保存上限 × 7）とする。
 
 ### デイリーインプット の重複は正規化一致
 
