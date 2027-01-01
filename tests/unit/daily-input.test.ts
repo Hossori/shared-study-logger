@@ -38,25 +38,46 @@ describe("prepareGeneratedInputItemForStorage", () => {
     expect(prepareGeneratedInputItemForStorage({ title: "  ", body: "本文" })).toBeNull();
   });
 
-  it("fits within D1 CHECK after truncating ZWJ emoji at stored limits", () => {
-    const family = "👨‍👩‍👧‍👦";
+  it("fits within D1 CHECK after truncating emoji at stored limits", () => {
     const sqliteLength = (text: string) => [...text].length;
-    const title = truncateGraphemeClusters(
-      family.repeat(DAILY_INPUT_STORED_TITLE_MAX_GRAPHEMES + 5),
-      DAILY_INPUT_STORED_TITLE_MAX_GRAPHEMES,
-    );
-    const body = truncateGraphemeClusters(
-      family.repeat(DAILY_INPUT_STORED_BODY_MAX_GRAPHEMES + 5),
-      DAILY_INPUT_STORED_BODY_MAX_GRAPHEMES,
-    );
-    expect(sqliteLength(title)).toBeLessThanOrEqual(
-      DAILY_INPUT_STORED_TITLE_MAX_SQLITE_LENGTH,
-    );
-    expect(sqliteLength(body)).toBeLessThanOrEqual(
-      DAILY_INPUT_STORED_BODY_MAX_SQLITE_LENGTH,
-    );
+    const assertWithinCheck = (unit: string) => {
+      const title = truncateGraphemeClusters(
+        unit.repeat(DAILY_INPUT_STORED_TITLE_MAX_GRAPHEMES + 5),
+        DAILY_INPUT_STORED_TITLE_MAX_GRAPHEMES,
+      );
+      const body = truncateGraphemeClusters(
+        unit.repeat(DAILY_INPUT_STORED_BODY_MAX_GRAPHEMES + 5),
+        DAILY_INPUT_STORED_BODY_MAX_GRAPHEMES,
+      );
+      expect(sqliteLength(title)).toBeLessThanOrEqual(
+        DAILY_INPUT_STORED_TITLE_MAX_SQLITE_LENGTH,
+      );
+      expect(sqliteLength(body)).toBeLessThanOrEqual(
+        DAILY_INPUT_STORED_BODY_MAX_SQLITE_LENGTH,
+      );
+    };
+
+    const family = "👨‍👩‍👧‍👦";
     expect(countGraphemeClusters(family)).toBe(1);
     expect(sqliteLength(family)).toBe(7);
+    assertWithinCheck(family);
+
+    // Unicode emoji-test fully-qualified の 1 文字あたり最大（10 コードポイント）
+    const kissWithSkinTones = String.fromCodePoint(
+      0x1f9d1,
+      0x1f3fb,
+      0x200d,
+      0x2764,
+      0xfe0f,
+      0x200d,
+      0x1f48b,
+      0x200d,
+      0x1f9d1,
+      0x1f3fc,
+    );
+    expect(countGraphemeClusters(kissWithSkinTones)).toBe(1);
+    expect(sqliteLength(kissWithSkinTones)).toBe(10);
+    assertWithinCheck(kissWithSkinTones);
   });
 });
 
