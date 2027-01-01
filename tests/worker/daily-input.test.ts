@@ -557,6 +557,75 @@ describe("daily input routes and jobs", () => {
 		expect(topicInputs.inputs.every((row) => row.status === "unread")).toBe(true);
 	});
 
+	it("fills shortfall on retry without replacing same-day partial generation", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "数学", "因数分解");
+		const jstDate = jstToday();
+		await insertGenerationLock(topic.id, jstOffsetDays(-1));
+
+		const readId = "00000000-0000-4000-b000-000000000094";
+		await insertInput({
+			id: readId,
+			userId: SEED.testUser.id,
+			topicId: topic.id,
+			title: "前日既読",
+			body: "本文",
+			status: "read",
+			readAt: "2026-12-30T00:00:00.000Z",
+			createdAt: "2026-12-30T00:00:00.000Z",
+		});
+
+		const partialUnreadId = "00000000-0000-4000-b000-000000000095";
+		await insertInput({
+			id: partialUnreadId,
+			userId: SEED.testUser.id,
+			topicId: topic.id,
+			title: "同日部分1",
+			body: "本文1",
+			status: "unread",
+			createdAt: new Date().toISOString(),
+		});
+
+		const run = mockDailyInputAi(
+			JSON.stringify({
+				inputs: [
+					{ title: "追加1", body: "足りない分だけ追加する1。" },
+					{ title: "追加2", body: "足りない分だけ追加する2。" },
+				],
+			}),
+		);
+		await consumeDailyInputMessage({
+			topicId: topic.id,
+			userId: SEED.testUser.id,
+			jstDate,
+		});
+
+		const topicInputsRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
+				headers: { cookie },
+			}),
+		);
+		const topicInputs = (await topicInputsRes.json()) as {
+			inputs: Array<{ id: string; status: string }>;
+		};
+		expect(topicInputs.inputs).toHaveLength(3);
+		expect(topicInputs.inputs.some((row) => row.id === partialUnreadId)).toBe(true);
+		expect(run).toHaveBeenCalledOnce();
+		expect(
+			topicInputs.inputs.some(
+				(row) => row.id === readId && row.status === "read",
+			),
+		).toBe(true);
+
+		const archiveRes = await workerFetch(
+			new Request("http://example.com/api/daily-inputs?status=read", {
+				headers: { cookie },
+			}),
+		);
+		const archiveBody = (await archiveRes.json()) as { inputs: Array<{ id: string }> };
+		expect(archiveBody.inputs.some((row) => row.id === readId)).toBe(false);
+	});
+
 	it("archives a mixed set and saves three new items on the next JST day", async () => {
 		const { cookie } = await loginUser();
 		const topic = await createTopic(cookie, "情報", "検索のコツ");

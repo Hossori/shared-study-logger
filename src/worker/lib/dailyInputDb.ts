@@ -593,11 +593,40 @@ export async function minCurrentSetJstDateForTopic(
   return formatJstDate(new Date(row.created_at));
 }
 
+export async function hasCurrentSetItemsOnJstDate(
+  db: D1Database,
+  topicId: string,
+  jstDate: string,
+): Promise<boolean> {
+  const { results } = await db
+    .prepare(
+      `SELECT created_at
+       FROM daily_inputs
+       WHERE topic_id = ?
+         AND (
+           status = 'unread'
+           OR (status = 'read' AND archived_at IS NULL)
+         )`,
+    )
+    .bind(topicId)
+    .all<{ created_at: string }>();
+
+  for (const row of results ?? []) {
+    if (formatJstDate(new Date(row.created_at)) === jstDate) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export async function isNewJstProcessingDayForTopic(
   db: D1Database,
   topicId: string,
   jstDate: string,
 ): Promise<boolean> {
+  if (await hasCurrentSetItemsOnJstDate(db, topicId, jstDate)) {
+    return false;
+  }
   const maxLock = await maxGenerationLockJstDateForTopic(db, topicId);
   const minSet = await minCurrentSetJstDateForTopic(db, topicId);
   const anchor = maxLock ?? minSet;
