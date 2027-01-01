@@ -17,15 +17,18 @@ import {
   getEnabledDailyInputTopicForUser,
   getOwnedEnabledDailyInputTopic,
   getTopicGenerationState,
-  topicNeedsDailyInputGeneration,
   listCurrentInputsForTopic,
+  setDailyInputGenerationNeedsRetry,
   listDailyInputTopicsForSaved,
   listEnabledDailyInputTopics,
   DAILY_INPUT_ENABLED_TOPIC_LIMIT,
   toDailyInputTopic,
   updateDailyInputTopic,
 } from "../lib/dailyInputDb";
-import { enqueueDailyInputGenerationBestEffort } from "../lib/dailyInputGeneration";
+import {
+  enqueueDailyInputGeneration,
+  enqueueDailyInputGenerationBestEffort,
+} from "../lib/dailyInputGeneration";
 import type { AuthVariables } from "../middleware/requireAuth";
 
 /**
@@ -137,15 +140,21 @@ dailyInputTopicsRoutes.post("/:topicId/retry", async (c) => {
 
   const jstDate = currentJstDate();
   const state = await getTopicGenerationState(c.env.DB, topicId, jstDate);
-  if (state.lockedToday || !topicNeedsDailyInputGeneration(state)) {
+  if (!state.retryAllowed) {
     return c.json({ error: "not_retryable" }, 409);
   }
 
-  await enqueueDailyInputGenerationBestEffort(c.env, {
-    topicId,
-    userId: user.id,
-    jstDate,
-  });
+  try {
+    await enqueueDailyInputGeneration(c.env, {
+      topicId,
+      userId: user.id,
+      jstDate,
+    });
+  } catch (error) {
+    console.error("Failed to enqueue daily input retry", error);
+    await setDailyInputGenerationNeedsRetry(c.env.DB, topicId, true);
+    return c.json({ error: "enqueue_failed" }, 503);
+  }
   return jsonParsed(c, OkResponseSchema, { ok: true });
 });
 

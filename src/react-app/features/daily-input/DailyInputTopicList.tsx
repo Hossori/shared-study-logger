@@ -13,6 +13,7 @@ import ErrorMessage from "@/components/ui/ErrorMessage";
 import { useConfirm } from "@/components/useConfirm";
 import { resetMutationIfIdle } from "@/lib/resetMutationIfIdle";
 import DailyInputNav from "./DailyInputNav";
+import { markDailyInputGenerationWaiting } from "./generationWait";
 import TopicFormDialog from "./TopicFormDialog";
 import {
   useCreateDailyInputTopicMutation,
@@ -152,7 +153,8 @@ export default function DailyInputTopicList() {
             : null
         }
         onSubmit={async (values) => {
-          await createMutation.mutateAsync(values);
+          const created = await createMutation.mutateAsync(values);
+          markDailyInputGenerationWaiting(created.topic.id);
           setAddOpen(false);
         }}
       />

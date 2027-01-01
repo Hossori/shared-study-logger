@@ -366,7 +366,7 @@ VAPID 鍵の置き場所は「環境変数・シークレット一覧」。送�
 
 ## デイリーインプット
 
-画面は `/daily-input`。生成・文字数・重複・ロックの契約は [`docs/features/daily-input.md`](docs/features/daily-input.md)。
+画面は `/daily-input`。生成・保存時の文字数・ロック・再試行の契約は [`docs/features/daily-input.md`](docs/features/daily-input.md)。
 Queue 作成、AI バインディング、Neurons、preview 分離は「Cloudflareリソースの準備」とリソース一覧。
 
 ## 既知の注意点・制約

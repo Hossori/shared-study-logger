@@ -6,6 +6,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { resetMutationIfIdle } from "@/lib/resetMutationIfIdle";
 import DailyInputNav from "./DailyInputNav";
 import InputCard from "./InputCard";
+import { useEffect } from "react";
+import type { Query } from "@tanstack/react-query";
+import type { DailyInputTopicResponse } from "@shared/schemas";
 import {
   useDailyInputTopicInputsQuery,
   useDailyInputTopicQuery,
@@ -14,8 +17,23 @@ import {
   useSaveDailyInputMutation,
 } from "./api/useDailyInput";
 import { dailyInputErrorMessage } from "./dailyInputErrorMessage";
+import {
+  clearDailyInputGenerationWaiting,
+  isDailyInputGenerationWaiting,
+  markDailyInputGenerationWaiting,
+} from "./generationWait";
 
 const GENERATION_POLL_MS = 2000;
+
+function dailyInputTopicGenerationPollInterval(topicId: string) {
+  return (query: Query<DailyInputTopicResponse, Error>) => {
+    const topic = query.state.data?.topic;
+    const waiting =
+      isDailyInputGenerationWaiting(topicId) &&
+      !(topic?.lockedToday || topic?.canRetry);
+    return waiting ? GENERATION_POLL_MS : false;
+  };
+}
 
 interface DailyInputTopicDetailProps {
   topicId: string;
@@ -24,14 +42,25 @@ interface DailyInputTopicDetailProps {
 export default function DailyInputTopicDetail({
   topicId,
 }: DailyInputTopicDetailProps) {
+  const topicPollInterval = dailyInputTopicGenerationPollInterval(topicId);
+  const inputsPollInterval = isDailyInputGenerationWaiting(topicId)
+    ? GENERATION_POLL_MS
+    : false;
+
   const topicQuery = useDailyInputTopicQuery(topicId, {
-    refetchInterval: (query) =>
-      query.state.data?.topic.canRetry ? GENERATION_POLL_MS : false,
+    refetchInterval: topicPollInterval,
   });
-  const poll = Boolean(topicQuery.data?.topic.canRetry);
   const inputsQuery = useDailyInputTopicInputsQuery(topicId, {
-    refetchInterval: poll ? GENERATION_POLL_MS : false,
+    refetchInterval: inputsPollInterval,
   });
+
+  useEffect(() => {
+    const topic = topicQuery.data?.topic;
+    if (topic && (topic.lockedToday || topic.canRetry)) {
+      clearDailyInputGenerationWaiting(topicId);
+    }
+  }, [topicId, topicQuery.data?.topic]);
+
   const readMutation = useMarkDailyInputReadMutation();
   const saveMutation = useSaveDailyInputMutation();
   const retryMutation = useRetryDailyInputTopicMutation();
@@ -103,6 +132,7 @@ export default function DailyInputTopicDetail({
             disabled={retryMutation.isPending}
             onClick={() => {
               resetMutationIfIdle(retryMutation);
+              markDailyInputGenerationWaiting(topicId);
               void retryMutation.mutateAsync(topicId);
             }}
           >

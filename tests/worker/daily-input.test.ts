@@ -65,6 +65,14 @@ async function createTopic(
 	return body.topic;
 }
 
+async function markTopicGenerationNeedsRetry(topicId: string): Promise<void> {
+	await env.DB.prepare(
+		`UPDATE daily_input_topics SET generation_needs_retry = 1 WHERE id = ?`,
+	)
+		.bind(topicId)
+		.run();
+}
+
 async function insertGenerationLock(topicId: string, jstDate: string): Promise<void> {
 	await env.DB.prepare(
 		`INSERT INTO daily_input_generation_locks (topic_id, jst_date, created_at)
@@ -958,7 +966,18 @@ describe("daily input routes and jobs", () => {
 			topic: { canRetry: boolean; currentCount: number };
 		};
 		expect(detailBody.topic.currentCount).toBe(3);
-		expect(detailBody.topic.canRetry).toBe(true);
+		expect(detailBody.topic.canRetry).toBe(false);
+		await markTopicGenerationNeedsRetry(topic.id);
+
+		const detailAfterFail = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}`, {
+				headers: { cookie },
+			}),
+		);
+		const afterBody = (await detailAfterFail.json()) as {
+			topic: { canRetry: boolean };
+		};
+		expect(afterBody.topic.canRetry).toBe(true);
 
 		const send = mockDailyInputQueueSend();
 		send.mockClear();
@@ -1021,7 +1040,7 @@ describe("daily input routes and jobs", () => {
 		expect(topicInputs.inputs[0]?.status).toBe("read");
 	});
 
-	it("enqueues generation on create and retry", async () => {
+	it("enqueues generation on create and on retry after generation failure", async () => {
 		const send = mockDailyInputQueueSend();
 		const { cookie } = await loginUser();
 		const topic = await createTopic(cookie, "理科", "実験の見方");
@@ -1038,6 +1057,15 @@ describe("daily input routes and jobs", () => {
 		});
 
 		send.mockClear();
+		const blockedRetry = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/retry`, {
+				method: "POST",
+				headers: { cookie },
+			}),
+		);
+		expect(blockedRetry.status).toBe(409);
+
+		await markTopicGenerationNeedsRetry(topic.id);
 		const retryRes = await workerFetch(
 			new Request(`http://example.com/api/daily-input/topics/${topic.id}/retry`, {
 				method: "POST",
@@ -1104,26 +1132,14 @@ describe("daily input routes and jobs", () => {
 		expect(run).not.toHaveBeenCalled();
 	});
 
-	it("saves only valid unique inputs and does not lock when short", async () => {
+	it("saves duplicate and oversized titles and does not lock when short", async () => {
 		const { cookie } = await loginUser();
 		const topic = await createTopic(cookie, "英語", "熟語");
-		await insertInput({
-			id: "00000000-0000-4000-b000-000000000031",
-			userId: SEED.testUser.id,
-			topicId: topic.id,
-			title: "分散学習",
-			body: "既存の本文",
-			status: "unread",
-		});
 		mockDailyInputAi(
 			JSON.stringify({
 				inputs: [
-					{ title: "分散学習", body: "重複する題名なので捨てる。" },
-					{
-						title: "音読",
-						body: "声に出すと発音と意味が結びつきやすい。",
-					},
-					{ title: "長すぎる題名".repeat(10), body: "上限超過は捨てる。" },
+					{ title: "分散学習", body: "1件目の本文です。" },
+					{ title: "分散学習", body: "同題名でも保存する。" },
 				],
 			}),
 		);
@@ -1140,7 +1156,8 @@ describe("daily input routes and jobs", () => {
 		)
 			.bind(topic.id)
 			.all<{ title: string }>();
-		expect(unread.results?.map((row) => row.title)).toEqual(["分散学習", "音読"]);
+		const titles = unread.results?.map((row) => row.title) ?? [];
+		expect(titles.filter((title) => title === "分散学習")).toHaveLength(2);
 
 		const lock = await env.DB.prepare(
 			`SELECT topic_id FROM daily_input_generation_locks WHERE topic_id = ?`,
@@ -1148,6 +1165,63 @@ describe("daily input routes and jobs", () => {
 			.bind(topic.id)
 			.first();
 		expect(lock).toBeNull();
+
+		const needsRetry = await env.DB.prepare(
+			`SELECT generation_needs_retry FROM daily_input_topics WHERE id = ?`,
+		)
+			.bind(topic.id)
+			.first<{ generation_needs_retry: number }>();
+		expect(Number(needsRetry?.generation_needs_retry)).toBe(1);
+	});
+
+	it("locks on daily processing when three unreads need no generation", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "家庭科", "栄養");
+		const jstDate = jstToday();
+		for (const [index, id] of [
+			"00000000-0000-4000-b000-0000000000a1",
+			"00000000-0000-4000-b000-0000000000a2",
+			"00000000-0000-4000-b000-0000000000a3",
+		].entries()) {
+			await insertInput({
+				id,
+				userId: SEED.testUser.id,
+				topicId: topic.id,
+				title: `未読${index + 1}`,
+				body: `本文${index + 1}`,
+				status: "unread",
+			});
+		}
+
+		mockDailyInputAi(VALID_INPUTS_JSON);
+		await consumeDailyInputMessage({
+			topicId: topic.id,
+			userId: SEED.testUser.id,
+			jstDate,
+		});
+
+		const lock = await env.DB.prepare(
+			`SELECT topic_id FROM daily_input_generation_locks WHERE topic_id = ? AND jst_date = ?`,
+		)
+			.bind(topic.id, jstDate)
+			.first();
+		expect(lock?.topic_id).toBe(topic.id);
+
+		const readRes = await workerFetch(
+			new Request(
+				"http://example.com/api/daily-inputs/00000000-0000-4000-b000-0000000000a1/read",
+				{ method: "POST", headers: { cookie } },
+			),
+		);
+		expect(readRes.status).toBe(200);
+
+		const retryRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/retry`, {
+				method: "POST",
+				headers: { cookie },
+			}),
+		);
+		expect(retryRes.status).toBe(409);
 	});
 
 	it("purges expired archived inputs and enqueues cron generation", async () => {

@@ -7,6 +7,7 @@ CREATE TABLE daily_input_topics (
   title TEXT NOT NULL,
   content TEXT NOT NULL,
   enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  generation_needs_retry INTEGER NOT NULL DEFAULT 0 CHECK (generation_needs_retry IN (0, 1)),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -18,8 +19,8 @@ CREATE TABLE daily_inputs (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   topic_id TEXT REFERENCES daily_input_topics (id) ON DELETE SET NULL,
-  title TEXT NOT NULL,
-  body TEXT NOT NULL,
+  title TEXT NOT NULL CHECK (length(title) <= 800),
+  body TEXT NOT NULL CHECK (length(body) <= 8000),
   status TEXT NOT NULL CHECK (status IN ('unread', 'read', 'saved')),
   read_at TEXT,
   saved_at TEXT,

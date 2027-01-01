@@ -7,7 +7,11 @@ import type {
   DailyInputStatus,
   DailyInputTopic,
 } from "@shared/schemas";
-import { formatJstDate } from "@shared/daily-input";
+import {
+  formatJstDate,
+  isBeforeDailyCronJst,
+  offsetJstDate,
+} from "@shared/daily-input";
 
 export const DAILY_INPUT_ENABLED_TOPIC_LIMIT = 3;
 export const DAILY_INPUT_CURRENT_SET_TARGET = 3;
@@ -20,6 +24,7 @@ export interface DailyInputTopicRow {
   title: string;
   content: string;
   enabled: number;
+  generation_needs_retry: number;
   created_at: string;
   updated_at: string;
 }
@@ -42,16 +47,7 @@ export interface TopicGenerationState {
   unreadCount: number;
   hasUnarchivedRead: boolean;
   lockedToday: boolean;
-}
-
-export function topicNeedsDailyInputGeneration(state: {
-  unreadCount: number;
-  hasUnarchivedRead: boolean;
-}): boolean {
-  return (
-    state.unreadCount < DAILY_INPUT_CURRENT_SET_TARGET ||
-    state.hasUnarchivedRead
-  );
+  retryAllowed: boolean;
 }
 
 function toDailyInputStatus(value: string): DailyInputStatus {
@@ -144,7 +140,7 @@ export async function getDailyInputTopicRow(
 ): Promise<DailyInputTopicRow | null> {
   return db
     .prepare(
-      `SELECT id, user_id, title, content, enabled, created_at, updated_at
+      `SELECT id, user_id, title, content, enabled, generation_needs_retry, created_at, updated_at
        FROM daily_input_topics
        WHERE id = ?`,
     )
@@ -176,11 +172,61 @@ export async function getOwnedDailyInputTopic(
   return row;
 }
 
+export async function setDailyInputGenerationNeedsRetry(
+  db: D1Database,
+  topicId: string,
+  needsRetry: boolean,
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE daily_input_topics
+       SET generation_needs_retry = ?, updated_at = ?
+       WHERE id = ?`,
+    )
+    .bind(needsRetry ? 1 : 0, new Date().toISOString(), topicId)
+    .run();
+}
+
+export async function clearDailyInputGenerationNeedsRetry(
+  db: D1Database,
+  topicId: string,
+): Promise<void> {
+  await setDailyInputGenerationNeedsRetry(db, topicId, false);
+}
+
+export async function isDailyInputTopicRetryAllowed(
+  db: D1Database,
+  row: DailyInputTopicRow,
+  now: Date = new Date(),
+): Promise<boolean> {
+  if (Number(row.enabled) !== 1) {
+    return false;
+  }
+  if (Number(row.generation_needs_retry) !== 1) {
+    return false;
+  }
+  if (!isBeforeDailyCronJst(now)) {
+    return true;
+  }
+  const today = currentJstDate(now);
+  const yesterday = offsetJstDate(today, -1);
+  if (!yesterday) {
+    return true;
+  }
+  const hadYesterdayLock = await hasDailyInputGenerationLock(
+    db,
+    row.id,
+    yesterday,
+  );
+  return !hadYesterdayLock;
+}
+
 export async function getTopicGenerationState(
   db: D1Database,
   topicId: string,
   jstDate: string,
 ): Promise<TopicGenerationState> {
+  const row = await getDailyInputTopicRow(db, topicId);
   const currentCount = await countCurrentSetForTopic(db, topicId);
   const unreadCount = await countUnreadForTopic(db, topicId);
   const hasUnarchivedRead = await hasUnarchivedReadForTopic(db, topicId);
@@ -198,6 +244,9 @@ export async function getTopicGenerationState(
     unreadCount,
     hasUnarchivedRead,
     lockedToday: Boolean(lock),
+    retryAllowed: row
+      ? await isDailyInputTopicRetryAllowed(db, row)
+      : false,
   };
 }
 
@@ -213,10 +262,7 @@ export function toDailyInputTopic(
     enabled,
     currentCount: state.currentCount,
     lockedToday: state.lockedToday,
-    canRetry:
-      enabled &&
-      !state.lockedToday &&
-      topicNeedsDailyInputGeneration(state),
+    canRetry: state.retryAllowed,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -229,7 +275,7 @@ export async function listEnabledDailyInputTopics(
 ): Promise<DailyInputTopic[]> {
   const { results } = await db
     .prepare(
-      `SELECT id, user_id, title, content, enabled, created_at, updated_at
+      `SELECT id, user_id, title, content, enabled, generation_needs_retry, created_at, updated_at
        FROM daily_input_topics
        WHERE user_id = ? AND enabled = 1
        ORDER BY created_at ASC, id ASC`,
@@ -252,7 +298,7 @@ export async function listDailyInputTopicsForSaved(
 ): Promise<DailyInputTopic[]> {
   const { results } = await db
     .prepare(
-      `SELECT DISTINCT t.id, t.user_id, t.title, t.content, t.enabled, t.created_at, t.updated_at
+      `SELECT DISTINCT t.id, t.user_id, t.title, t.content, t.enabled, t.generation_needs_retry, t.created_at, t.updated_at
        FROM daily_input_topics t
        INNER JOIN daily_inputs i ON i.topic_id = t.id
        WHERE t.user_id = ? AND i.user_id = ? AND i.status = 'saved'
@@ -310,8 +356,8 @@ export async function createDailyInputTopic(
   await db
     .prepare(
       `INSERT INTO daily_input_topics
-        (id, user_id, title, content, enabled, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 1, ?, ?)`,
+        (id, user_id, title, content, enabled, generation_needs_retry, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 1, 0, ?, ?)`,
     )
     .bind(input.id, input.userId, input.title, input.content, now, now)
     .run();
@@ -693,21 +739,9 @@ export async function listTopicsNeedingGeneration(
          AND NOT EXISTS (
            SELECT 1 FROM daily_input_generation_locks l
            WHERE l.topic_id = p.id AND l.jst_date = ?
-         )
-         AND (
-           (
-             SELECT COUNT(*) FROM daily_inputs i
-             WHERE i.topic_id = p.id AND i.status = 'unread'
-           ) < ?
-           OR EXISTS (
-             SELECT 1 FROM daily_inputs i
-             WHERE i.topic_id = p.id
-               AND i.status = 'read'
-               AND i.archived_at IS NULL
-           )
          )`,
     )
-    .bind(jstDate, DAILY_INPUT_CURRENT_SET_TARGET)
+    .bind(jstDate)
     .all<{ topic_id: string; user_id: string }>();
 
   return (results ?? []).map((row) => ({

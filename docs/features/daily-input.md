@@ -8,17 +8,14 @@
 - 有効トピック（`enabled = 1`）はユーザーあたり最大 3。画面の削除は無効化で、行は残す。再有効化 UI は無い
 - 1 トピックあたりの生成目標は **未読 3 件**。既存の未読は削除せず数に含め、不足分だけ AI で足す。未アーカイブ既読は生成成功後にアーカイブし、詳細から外す
 - 「その日」とロックキーは `Asia/Tokyo` の `YYYY-MM-DD`
-- ロックは、当日の処理で未読 3 件かつ未アーカイブ既読が無い状態になったとき INSERT（AI 生成で届いた場合と、未読 3 件のまま既読だけアーカイブした場合の両方）。`(topic_id, jst_date)` は UNIQUE
-- 失敗フラグは持たない。再試行可能（`canRetry`）は `enabled` かつ未ロックかつ、**未読が 3 未満または未アーカイブ既読がある** とき
+- ロックは、当日の日次処理または Queue 処理で「その日の生成サイクルが完了した」とき INSERT。例: 未読 3 件かつ未アーカイブ既読なしで生成不要だった日、未読 3 件に足りてロックできた日、未読 3 件のまま既読だけアーカイブした日。`(topic_id, jst_date)` は UNIQUE
+- `daily_input_topics.generation_needs_retry = 1` のときだけ再試行可能（`canRetry` / `POST .../retry`）。生成失敗・0 件保存・enqueue 失敗で立て、当日処理が正常完了したら消す。前日が正常完了している場合、00:00〜05:59 JST は再試行不可（06:00 Cron 後は日次処理の結果に従う）
 - 文字数は書記素クラスタ（`Intl.Segmenter`）。フォームと Worker は `shared/daily-input.ts` / `shared/grapheme.ts` を共有する
   - トピック名: 1〜40
-  - トピック内容: 1〜500（URL も数える）
-  - 生成物の題名: 1〜40。URL を含めない
-  - 生成物の本文: URL を除いて 1〜160。URL 込みの保存上限は 400
-  - 生成物の URL は最大 2 件、`http` / `https` のみ
-- URL 判定は `https?://` から空白または文末まで。末尾の `.,)、」` は URL に含めない
-- 重複は同じ `topic_id` の既存生成物（未読・未アーカイブ既読・保存済み）だけを見る。正規化は NFKC、trim、連続空白の圧縮、ASCII の小文字化。本文は URL を除いてから正規化する。題名一致または本文一致は捨てる。同一バッチ内の重複も捨てる
-- 生成結果が上限超過・URL 不正・重複ならその件は捨てる。欠けた件数だけ保存し、ロックは立てない。同じ呼び出し内で AI を再実行しない
+  - トピック内容: 1〜500
+  - 生成物の題名・本文: プロンプトでは題名 1〜40・本文 1〜160 と指示する。保存前に文字数超過・URL・重複では捨てない（JSON で `title` / `body` が取れず空にならない件だけ保存）。DB 上限は題名 200・本文 2000 書記素で、超過分は末尾だけ切る
+- 既存題名（最大 20 件）をプロンプトに渡し、繰り返しを抑える。正規化による重複除去はしない
+- 必要件数に足りなければ部分保存し、`generation_needs_retry` を立ててロックしない。同じ呼び出しで AI を再実行しない
 - 無効化時、未読と未アーカイブの既読（未保存）は消す。保存済みは残し、`topic_id` は維持する
 - 既読（`POST .../read`）は `status = read` と `read_at` を立てる。7 日カウントの起点は `archived_at`（既読直後は詳細に残し、アーカイブ一覧には出さない）
 - 生成で **1 件以上** INSERT できたとき、当該トピックの未アーカイブ `read` に `archived_at` を入れる（INSERT のあと）。0 件保存・INSERT 失敗では既読も未読も変えない
@@ -36,16 +33,16 @@
 
 作成: `POST /api/daily-input/topics` → トピック保存 → `DAILY_INPUT_QUEUE` へ enqueue。生成失敗でも作成は成功。enqueue 失敗も作成成功を取り消さない。
 
-再試行: `POST /api/daily-input/topics/:topicId/retry` → 再試行可能なときだけ enqueue。不可なら 409 `not_retryable`。
+再試行: `POST /api/daily-input/topics/:topicId/retry` → `generation_needs_retry` があり、かつ 00:00〜05:59 JST の前日正常完了ブロックに掛からないときだけ enqueue。不可なら 409 `not_retryable`。enqueue 失敗は 503 `enqueue_failed` で失敗フラグを残す。
 
 Cron（本番 `0 21 * * *`、06:00 JST）: `scheduled()` が `archived_at` 起点で期限切れ既読を削除したあと、対象トピックを `DAILY_INPUT_QUEUE.sendBatch` する。生成そのものは Queue 側。06:00 JST は Neurons リセット（09:00 JST）より前。枠切れならロックを立てず、画面の再試行で回復する。
 
-Queue: メッセージは `{ topicId, userId, jstDate }`。処理は冪等。当日ロック済み・無効トピックは ack。**未読が 3 件以上で、未アーカイブ既読が無い**ときは何もせず ack。Cron の対象は未読が 3 未満、または未アーカイブ既読があるトピック。未読不足のときは `3 - 未読数` 件を生成し、保存できる件を **INSERT してから** 未アーカイブ既読をアーカイブする（未読は削除しない）。未読が 3 件のまま未アーカイブ既読だけあるときは AI なしで既読のみアーカイブし当日ロックする。混在・同日・翌 JST 日は同じルール。0 件保存・AI 失敗・JSON 不正では既読も未読も変更せず ack（AI 失敗のみ retry）。`maxBatchSize` は 1。未読が 3 件に達し必要件数がそろってロックできたときに Push を 1 通 enqueue する（既読のみアーカイブで終わった場合は Push しない）。
+Queue: メッセージは `{ topicId, userId, jstDate }`。処理は冪等。当日ロック済み・無効トピックは ack。Cron は当日未ロックの有効トピックを載せる。**未読が 3 件以上で、未アーカイブ既読が無い**ときは生成せずロックだけ書いて ack。未読不足のときは `3 - 未読数` 件を生成し、保存できる件を **INSERT してから** 未アーカイブ既読をアーカイブする（未読は削除しない）。未読が 3 件のまま未アーカイブ既読だけあるときは AI なしで既読のみアーカイブし当日ロックする。混在・同日・翌 JST 日は同じルール。0 件保存・JSON 不正では既読も未読も変えず `generation_needs_retry` を立てて ack。AI 例外は retry。`maxBatchSize` は 1。未読が 3 件に達し必要件数がそろってロックできたときに Push を 1 通 enqueue する（既読のみアーカイブで終わった場合は Push しない）。
 
 画面:
 
 - `/daily-input` — トピック一覧（行ごとに編集・削除、追加ダイアログ）
-- `/daily-input/topics/:topicId` — トピック詳細（現行セット、既読・保存、再試行。`canRetry` 中は 2 秒ポーリング）
+- `/daily-input/topics/:topicId` — トピック詳細（現行セット、既読・保存、再試行。作成直後と再試行直後など生成待ちのあいだだけ 2 秒ポーリング）
 - `/daily-input/saved` / `/daily-input/saved/:topicId` — 保存済み
 - `/daily-input/archive` — アーカイブ済み生成物の平坦一覧（トピック名・題名・内容・保存・削除までの日数）
 
@@ -55,7 +52,7 @@ Push: title `デイリーインプット`、body はトピック名、`data.url 
 
 ## 変更するとき
 
-文字数・URL・重複の規則は `shared/daily-input.ts`。API なら `pnpm test:worker`、画面契約なら `pnpm test:e2e`。[testing.md](../testing.md)。実推論・Neurons・preview の作成確認は [manual-checklist.md](../manual-checklist.md)。
+文字数・保存規則は `shared/daily-input.ts`。API なら `pnpm test:worker`、画面契約なら `pnpm test:e2e`。[testing.md](../testing.md)。実推論・Neurons・preview の作成確認は [manual-checklist.md](../manual-checklist.md)。
 
 ## 入口
 

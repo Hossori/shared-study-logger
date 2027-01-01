@@ -3,7 +3,7 @@
  * Worker とフォームが同じ規則を使うための純関数。
  */
 import { z } from "zod";
-import { countGraphemeClusters } from "./grapheme";
+import { countGraphemeClusters, truncateGraphemeClusters } from "./grapheme";
 
 export { countGraphemeClusters } from "./grapheme";
 
@@ -18,6 +18,10 @@ export const DAILY_INPUT_GENERATED_BODY_MIN_GRAPHEMES_EXCLUDING_URLS = 1;
 export const DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS = 160;
 export const DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_INCLUDING_URLS = 400;
 export const DAILY_INPUT_GENERATED_URL_MAX_COUNT = 2;
+
+/** INSERT 前の DB 側上限（書記素）。超過分は末尾から切る。 */
+export const DAILY_INPUT_STORED_TITLE_MAX_GRAPHEMES = 200;
+export const DAILY_INPUT_STORED_BODY_MAX_GRAPHEMES = 2000;
 
 export const DAILY_INPUT_TIME_ZONE = "Asia/Tokyo";
 
@@ -150,6 +154,31 @@ export function formatJstDate(instant: Date): string | null {
   return jstDateFormatter.format(instant);
 }
 
+/** JST の `YYYY-MM-DD` を days 日ずらす。 */
+export function offsetJstDate(jstDate: string, days: number): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(jstDate)) {
+    return null;
+  }
+  const instant = new Date(`${jstDate}T00:00:00+09:00`);
+  if (Number.isNaN(instant.getTime())) {
+    return null;
+  }
+  instant.setUTCDate(instant.getUTCDate() + days);
+  return formatJstDate(instant);
+}
+
+/** 当日 06:00 JST の Cron より前か（00:00〜05:59 JST）。 */
+export function isBeforeDailyCronJst(instant: Date = new Date()): boolean {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: DAILY_INPUT_TIME_ZONE,
+      hour: "numeric",
+      hourCycle: "h23",
+    }).format(instant),
+  );
+  return hour < 6;
+}
+
 function extractJsonCandidate(content: string): string | null {
   const trimmed = content.trim();
   if (trimmed.length === 0) {
@@ -198,99 +227,42 @@ export function parseGeneratedInputItemsJson(
   return { ok: true, inputs: result.data.inputs };
 }
 
-function generatedInputContainsDisallowedUrl(
+/** 保存前に題名・本文を trim し、DB 上限で末尾切り詰め。空なら null。 */
+export function prepareGeneratedInputItemForStorage(
   item: GeneratedInputItem,
-): boolean {
-  return (
-    extractDisallowedSchemeUrls(item.title).length > 0 ||
-    extractDisallowedSchemeUrls(item.body).length > 0
+): GeneratedInputItem | null {
+  const title = truncateGraphemeClusters(
+    item.title.trim(),
+    DAILY_INPUT_STORED_TITLE_MAX_GRAPHEMES,
   );
-}
-
-/** 生成物 1 件が文字数・URL 規則を満たすか。 */
-export function isGeneratedInputItemWithinLimits(
-  item: GeneratedInputItem,
-): boolean {
-  if (generatedInputContainsDisallowedUrl(item)) {
-    return false;
+  const body = truncateGraphemeClusters(
+    item.body.trim(),
+    DAILY_INPUT_STORED_BODY_MAX_GRAPHEMES,
+  );
+  if (title.length === 0 || body.length === 0) {
+    return null;
   }
-
-  if (extractHttpUrls(item.title).length > 0) {
-    return false;
-  }
-
-  if (
-    !isGraphemeCountInRange(
-      item.title,
-      DAILY_INPUT_GENERATED_TITLE_MIN_GRAPHEMES,
-      DAILY_INPUT_GENERATED_TITLE_MAX_GRAPHEMES,
-    )
-  ) {
-    return false;
-  }
-
-  const bodyUrls = extractHttpUrls(item.body);
-  if (bodyUrls.length > DAILY_INPUT_GENERATED_URL_MAX_COUNT) {
-    return false;
-  }
-
-  const bodyCountExcludingUrls = countGraphemeClustersExcludingUrls(item.body);
-  if (
-    bodyCountExcludingUrls <
-      DAILY_INPUT_GENERATED_BODY_MIN_GRAPHEMES_EXCLUDING_URLS ||
-    bodyCountExcludingUrls >
-      DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS
-  ) {
-    return false;
-  }
-
-  if (
-    countGraphemeClusters(item.body) >
-    DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_INCLUDING_URLS
-  ) {
-    return false;
-  }
-
-  return true;
+  return { title, body };
 }
 
 /**
- * 上限超過・URL 不正・重複を除いた生成物を返す。
- * 同一バッチでは先に現れた件を残す。
- */
-export function selectSavableGeneratedInputItems(
-  generated: readonly GeneratedInputItem[],
-  existing: readonly GeneratedInputItem[],
-): GeneratedInputItem[] {
-  const accepted: GeneratedInputItem[] = [];
-
-  for (const item of generated) {
-    if (!isGeneratedInputItemWithinLimits(item)) {
-      continue;
-    }
-    if (isDuplicateGeneratedInputItem(item, existing)) {
-      continue;
-    }
-    if (isDuplicateGeneratedInputItem(item, accepted)) {
-      continue;
-    }
-    accepted.push(item);
-  }
-
-  return accepted;
-}
-
-/**
- * モデル本文を検証し、保存してよい生成物だけを返す。
- * JSON が欠けている・形が違うときは空配列。
+ * モデル本文から JSON として取れる生成物を返す。
+ * 文字数・URL・重複では捨てない。空題名・空本文だけ除外する。
  */
 export function validateGeneratedInputItemsContent(
   content: string,
-  existing: readonly GeneratedInputItem[] = [],
 ): GeneratedInputItem[] {
   const parsed = parseGeneratedInputItemsJson(content);
   if (!parsed.ok) {
     return [];
   }
-  return selectSavableGeneratedInputItems(parsed.inputs, existing);
+
+  const items: GeneratedInputItem[] = [];
+  for (const item of parsed.inputs) {
+    const prepared = prepareGeneratedInputItemForStorage(item);
+    if (prepared) {
+      items.push(prepared);
+    }
+  }
+  return items;
 }

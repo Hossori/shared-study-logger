@@ -4,9 +4,7 @@
  */
 import {
   DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS,
-  DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_INCLUDING_URLS,
   DAILY_INPUT_GENERATED_TITLE_MAX_GRAPHEMES,
-  DAILY_INPUT_GENERATED_URL_MAX_COUNT,
   validateGeneratedInputItemsContent,
 } from "@shared/daily-input";
 import type { PushQueueMessage } from "./push";
@@ -24,6 +22,8 @@ import {
   listTopicInputsForDuplicateCheck,
   listTopicsNeedingGeneration,
   purgeExpiredArchivedInputs,
+  setDailyInputGenerationNeedsRetry,
+  clearDailyInputGenerationNeedsRetry,
 } from "./dailyInputDb";
 
 export const DAILY_INPUT_DEFAULT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
@@ -129,9 +129,7 @@ export function buildDailyInputGenerationMessages(input: {
         "あなたは日本語の短い学習インプットを作るアシスタントです。",
         "thinking は禁止です。出力は JSON だけにしてください。",
         '形式は { "inputs": [ { "title": "...", "body": "..." } ] } です。',
-        `題名は 1〜${DAILY_INPUT_GENERATED_TITLE_MAX_GRAPHEMES} 文字で、URL を含めないでください。`,
-        `本文は URL を除いて 1〜${DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS} 文字、URL 込みで最大 ${DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_INCLUDING_URLS} 文字です。`,
-        `本文の URL は最大 ${DAILY_INPUT_GENERATED_URL_MAX_COUNT} 件、http または https のみです。`,
+        `題名は 1〜${DAILY_INPUT_GENERATED_TITLE_MAX_GRAPHEMES} 文字、本文は 1〜${DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS} 文字にしてください。`,
         "既存題名と同じ話題を繰り返さないでください。",
       ].join(""),
     },
@@ -156,13 +154,14 @@ export async function enqueueDailyInputGeneration(
 }
 
 export async function enqueueDailyInputGenerationBestEffort(
-  env: Pick<DailyInputGenerationEnv, "DAILY_INPUT_QUEUE">,
+  env: Pick<DailyInputGenerationEnv, "DAILY_INPUT_QUEUE" | "DB">,
   message: DailyInputQueueMessage,
 ): Promise<void> {
   try {
     await enqueueDailyInputGeneration(env, message);
   } catch (error) {
     console.error("Failed to enqueue daily input generation", error);
+    await setDailyInputGenerationNeedsRetry(env.DB, message.topicId, true);
   }
 }
 
@@ -259,6 +258,8 @@ export async function processDailyInputQueueMessage(
     unreadCount >= DAILY_INPUT_CURRENT_SET_TARGET &&
     !hadUnarchivedRead
   ) {
+    await insertDailyInputGenerationLock(env.DB, topic.id, message.jstDate);
+    await clearDailyInputGenerationNeedsRetry(env.DB, topic.id);
     return "ack";
   }
 
@@ -268,6 +269,7 @@ export async function processDailyInputQueueMessage(
   ) {
     await archiveUnarchivedReadForTopic(env.DB, topic.id);
     await insertDailyInputGenerationLock(env.DB, topic.id, message.jstDate);
+    await clearDailyInputGenerationNeedsRetry(env.DB, topic.id);
     return "ack";
   }
 
@@ -297,15 +299,17 @@ export async function processDailyInputQueueMessage(
   }
 
   if (content === null) {
+    await setDailyInputGenerationNeedsRetry(env.DB, topic.id, true);
     return "ack";
   }
 
-  const savable = validateGeneratedInputItemsContent(
-    content,
-    existingInputs,
-  ).slice(0, neededCount);
+  const savable = validateGeneratedInputItemsContent(content).slice(
+    0,
+    neededCount,
+  );
 
   if (savable.length === 0) {
+    await setDailyInputGenerationNeedsRetry(env.DB, topic.id, true);
     return "ack";
   }
 
@@ -320,10 +324,12 @@ export async function processDailyInputQueueMessage(
   }
 
   if (savable.length < neededCount) {
+    await setDailyInputGenerationNeedsRetry(env.DB, topic.id, true);
     return "ack";
   }
 
   await insertDailyInputGenerationLock(env.DB, topic.id, message.jstDate);
+  await clearDailyInputGenerationNeedsRetry(env.DB, topic.id);
   await enqueueDailyInputPush(env, {
     userId: topic.user_id,
     topicId: topic.id,

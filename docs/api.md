@@ -30,7 +30,7 @@
 | POST | `/api/daily-input/topics` | 必要 | トピック作成。生成は Queue。有効件数上限は 409 `topic_limit_reached` |
 | PATCH | `/api/daily-input/topics/:topicId` | 必要 | 自分の有効トピックのトピック名・内容更新。他人・無効は 404 |
 | DELETE | `/api/daily-input/topics/:topicId` | 必要 | 無効化。未読と未アーカイブ既読を削除し、保存済みは残す |
-| POST | `/api/daily-input/topics/:topicId/retry` | 必要 | 生成の再試行を Queue に積む。不可なら 409 `not_retryable` |
+| POST | `/api/daily-input/topics/:topicId/retry` | 必要 | `generation_needs_retry` があるときだけ Queue に積む。不可なら 409 `not_retryable`。enqueue 失敗は 503 |
 | GET | `/api/daily-input/topics/:topicId/inputs` | 必要 | トピックの現行セット（未読 + 未アーカイブ既読） |
 | GET | `/api/daily-inputs` | 必要 | 自分の生成物一覧。必須 `status=unread\|read\|saved`、任意 `topicId`（`read` は `archived_at` ありのみ） |
 | POST | `/api/daily-inputs/:inputId/read` | 必要 | 未読を既読にする。詳細に残す。状態不正は 409 `invalid_status` |
