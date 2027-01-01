@@ -26,10 +26,6 @@ Python Workers（FastAPI）は無料プランの CPU 制限・コールドスタ
 
 既存 API の `maxLength` は JS コードポイント上限。デイリーインプットの入力・残り文字数・API 拒否・保存前の切り詰めは、`Intl.Segmenter` で画面の文字数として数える（`shared/grapheme.ts`）。フォームと Worker は `shared/daily-input.ts` を共有する。OAS の `maxLength` はそのままにし、画面の文字数上限は `shared/schemas.ts` の overlay。D1 の CHECK だけは SQLite の `length()` なので、保存 200 / 2000 文字に対し標準絵文字で 1 文字最大 10 コードポイント想定で `2000` / `20000`（保存上限 × 10）とする。
 
-### デイリーインプット の重複は正規化一致
-
-同じ `topic_id` の既存生成物に対し、NFKC・trim・連続空白圧縮・ASCII 小文字化のあと題名または本文が一致したら捨てる。編集距離などのあいまい一致は入れない。誤検知で有効な生成物を捨てやすいため。不足時はロックを立てず、同じ呼び出し内で AI を再実行しない（Neurons 節約）。
-
 ### Workers AI は development でバインドしない
 
 Workers AI にローカル模擬は無く、バインドすると remote 接続が必須になる。`development`（`pnpm dev` / e2e）と `test` では AI を付けず、資格情報なしで起動する。本番は `bindings.ai({ dev: { remote: true } })`。preview は `AI` と preview 専用 `daily-input-preview` Queue を付け、本番 Queue と Cron は付けない。設定正本は `cloudflare.config.ts`。

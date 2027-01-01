@@ -170,8 +170,7 @@ export function prepareGeneratedInputItemForStorage(
 }
 
 /**
- * モデル本文から JSON として取れる生成物を返す。
- * 文字数・URL・重複では捨てない。空題名・空本文だけ除外する。
+ * モデル本文から JSON として取れる生成物を返す。空題名・空本文は除外する。
  */
 export function validateGeneratedInputItemsContent(
   content: string,

@@ -15,7 +15,7 @@
   - トピック内容: 1〜500 文字
   - 生成物の題名・本文: プロンプトでは題名 1〜40・本文 1〜160 文字と指示するだけ（超過しても捨てない）。保存時は題名 200・本文 2000 文字まで末尾切り詰め。JSON で `title` / `body` が取れず空になる件だけ除外する
   - DB の CHECK は SQLite の `length()` のみ使えるため、アプリの 200 / 2000 文字と同じ数え方は載せられない。標準絵文字で 1 画面の文字が最大 10 コードポイントになりうる想定で `length() <= 2000` / `<= 20000`（`shared/daily-input.ts` の保存上限 × 10）
-- 既存題名（最大 20 件）をプロンプトに渡し、繰り返しを抑える。正規化による重複除去はしない
+- 既存題名（最大 20 件）をプロンプトに渡し、繰り返しを抑える
 - 必要件数に足りなければ部分保存し、`generation_needs_retry` を立ててロックしない。同じ呼び出しで AI を再実行しない
 - 無効化時、未読、未アーカイブの既読、および `archived_at` が 7 日削除猶予内の既読（未保存）は消す。保存済みは残し、`topic_id` は維持する
 - 既読（`POST .../read`）は `status = read` と `read_at` を立てる。7 日カウントの起点は `archived_at`（既読直後は詳細に残し、アーカイブ一覧には出さない）
@@ -28,7 +28,6 @@
 - 両モデルとも `chat_template_kwargs.enable_thinking: false`。公式 JSON Mode には依存しない。本文から JSON を取り出し Zod で検証する。`reasoning_content` は保存しない。モデル出力のトップレベルキーは `inputs`（`{ "inputs": [ { "title", "body" } ] }`）
 - `development`（`pnpm dev` / e2e）と `test` は Workers AI をバインドしない。ローカル起動と CI e2e は Cloudflare トークン不要。本番は `AI` を `dev: { remote: true }` でバインドする。Workers AI にローカル模擬は無く、remote 推論は実アカウントの Neurons を消費する
 - preview は本番 Queue に繋がない。デイリーインプット用は preview 専用 Queue。Cron は付けない
-- `CLIENT_API_VERSION` は上げない。既存 API を壊さない追加である
 
 ## 流れ
 
