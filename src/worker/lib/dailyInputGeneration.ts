@@ -262,10 +262,16 @@ export async function processDailyInputQueueMessage(
     return "ack";
   }
 
-  const neededCount = DAILY_INPUT_CURRENT_SET_TARGET - unreadCount;
-  if (neededCount <= 0) {
+  if (
+    unreadCount >= DAILY_INPUT_CURRENT_SET_TARGET &&
+    hadUnarchivedRead
+  ) {
+    await archiveUnarchivedReadForTopic(env.DB, topic.id);
+    await insertDailyInputGenerationLock(env.DB, topic.id, message.jstDate);
     return "ack";
   }
+
+  const neededCount = DAILY_INPUT_CURRENT_SET_TARGET - unreadCount;
   const existingInputs = await listTopicInputsForDuplicateCheck(
     env.DB,
     topic.id,
@@ -303,15 +309,15 @@ export async function processDailyInputQueueMessage(
     return "ack";
   }
 
-  if (hadUnarchivedRead) {
-    await archiveUnarchivedReadForTopic(env.DB, topic.id);
-  }
-
   await insertGeneratedInputs(env.DB, {
     userId: topic.user_id,
     topicId: topic.id,
     items: savable,
   });
+
+  if (hadUnarchivedRead) {
+    await archiveUnarchivedReadForTopic(env.DB, topic.id);
+  }
 
   if (savable.length < neededCount) {
     return "ack";

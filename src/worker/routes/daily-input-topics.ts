@@ -17,10 +17,10 @@ import {
   getEnabledDailyInputTopicForUser,
   getOwnedEnabledDailyInputTopic,
   getTopicGenerationState,
+  topicNeedsDailyInputGeneration,
   listCurrentInputsForTopic,
   listDailyInputTopicsForSaved,
   listEnabledDailyInputTopics,
-  DAILY_INPUT_CURRENT_SET_TARGET,
   DAILY_INPUT_ENABLED_TOPIC_LIMIT,
   toDailyInputTopic,
   updateDailyInputTopic,
@@ -137,10 +137,7 @@ dailyInputTopicsRoutes.post("/:topicId/retry", async (c) => {
 
   const jstDate = currentJstDate();
   const state = await getTopicGenerationState(c.env.DB, topicId, jstDate);
-  if (
-    state.lockedToday ||
-    state.currentCount >= DAILY_INPUT_CURRENT_SET_TARGET
-  ) {
+  if (state.lockedToday || !topicNeedsDailyInputGeneration(state)) {
     return c.json({ error: "not_retryable" }, 409);
   }
 

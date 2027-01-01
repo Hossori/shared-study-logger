@@ -39,7 +39,19 @@ export interface DailyInputRow {
 
 export interface TopicGenerationState {
   currentCount: number;
+  unreadCount: number;
+  hasUnarchivedRead: boolean;
   lockedToday: boolean;
+}
+
+export function topicNeedsDailyInputGeneration(state: {
+  unreadCount: number;
+  hasUnarchivedRead: boolean;
+}): boolean {
+  return (
+    state.unreadCount < DAILY_INPUT_CURRENT_SET_TARGET ||
+    state.hasUnarchivedRead
+  );
 }
 
 function toDailyInputStatus(value: string): DailyInputStatus {
@@ -170,6 +182,8 @@ export async function getTopicGenerationState(
   jstDate: string,
 ): Promise<TopicGenerationState> {
   const currentCount = await countCurrentSetForTopic(db, topicId);
+  const unreadCount = await countUnreadForTopic(db, topicId);
+  const hasUnarchivedRead = await hasUnarchivedReadForTopic(db, topicId);
   const lock = await db
     .prepare(
       `SELECT topic_id
@@ -181,6 +195,8 @@ export async function getTopicGenerationState(
 
   return {
     currentCount,
+    unreadCount,
+    hasUnarchivedRead,
     lockedToday: Boolean(lock),
   };
 }
@@ -200,7 +216,7 @@ export function toDailyInputTopic(
     canRetry:
       enabled &&
       !state.lockedToday &&
-      state.currentCount < DAILY_INPUT_CURRENT_SET_TARGET,
+      topicNeedsDailyInputGeneration(state),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

@@ -5,6 +5,7 @@ import {
 	processDailyInputSchedule,
 	processDailyInputQueueBatch,
 } from "../../src/worker/lib/dailyInputGeneration";
+import * as dailyInputDb from "../../src/worker/lib/dailyInputDb";
 import { loginAs, SEED, seedMinimalDb, workerFetch } from "./helpers";
 
 const VALID_INPUTS_JSON = JSON.stringify({
@@ -851,6 +852,173 @@ describe("daily input routes and jobs", () => {
 		);
 		const afterBody = (await archiveAfter.json()) as { inputs: Array<{ id: string }> };
 		expect(afterBody.inputs.some((row) => row.id === inputId)).toBe(true);
+	});
+
+	it("archives reads only when three unreads and an unarchived read remain", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "社会", "地理");
+		const jstDate = jstToday();
+		const readId = "00000000-0000-4000-b000-000000000097";
+		await insertInput({
+			id: readId,
+			userId: SEED.testUser.id,
+			topicId: topic.id,
+			title: "混在既読",
+			body: "本文",
+			status: "read",
+			readAt: "2026-12-30T00:00:00.000Z",
+		});
+		const unreadIds = [
+			"00000000-0000-4000-b000-000000000098",
+			"00000000-0000-4000-b000-000000000099",
+			"00000000-0000-4000-b000-00000000009a",
+		];
+		for (const [index, id] of unreadIds.entries()) {
+			await insertInput({
+				id,
+				userId: SEED.testUser.id,
+				topicId: topic.id,
+				title: `未読${index + 1}`,
+				body: `本文${index + 1}`,
+				status: "unread",
+			});
+		}
+
+		const run = mockDailyInputAi(VALID_INPUTS_JSON);
+		await consumeDailyInputMessage({
+			topicId: topic.id,
+			userId: SEED.testUser.id,
+			jstDate,
+		});
+		expect(run).not.toHaveBeenCalled();
+
+		const archiveRes = await workerFetch(
+			new Request("http://example.com/api/daily-inputs?status=read", {
+				headers: { cookie },
+			}),
+		);
+		const archiveBody = (await archiveRes.json()) as { inputs: Array<{ id: string }> };
+		expect(archiveBody.inputs.some((row) => row.id === readId)).toBe(true);
+
+		const topicInputsRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
+				headers: { cookie },
+			}),
+		);
+		const topicInputs = (await topicInputsRes.json()) as {
+			inputs: Array<{ id: string; status: string }>;
+		};
+		expect(topicInputs.inputs).toHaveLength(3);
+		expect(topicInputs.inputs.every((row) => row.status === "unread")).toBe(true);
+
+		const lock = await env.DB.prepare(
+			`SELECT topic_id FROM daily_input_generation_locks WHERE topic_id = ? AND jst_date = ?`,
+		)
+			.bind(topic.id, jstDate)
+			.first<{ topic_id: string }>();
+		expect(lock?.topic_id).toBe(topic.id);
+
+		const needing = await dailyInputDb.listTopicsNeedingGeneration(env.DB, jstDate);
+		expect(needing.some((row) => row.topicId === topic.id)).toBe(false);
+	});
+
+	it("allows same-day retry when two unreads and one read fill the visible set", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "技術", "安全");
+		const readId = "00000000-0000-4000-b000-00000000009b";
+		await insertInput({
+			id: readId,
+			userId: SEED.testUser.id,
+			topicId: topic.id,
+			title: "既読",
+			body: "本文",
+			status: "read",
+			readAt: new Date().toISOString(),
+		});
+		for (const [index, id] of [
+			"00000000-0000-4000-b000-00000000009c",
+			"00000000-0000-4000-b000-00000000009d",
+		].entries()) {
+			await insertInput({
+				id,
+				userId: SEED.testUser.id,
+				topicId: topic.id,
+				title: `未読${index + 1}`,
+				body: `本文${index + 1}`,
+				status: "unread",
+			});
+		}
+
+		const detailRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}`, {
+				headers: { cookie },
+			}),
+		);
+		const detailBody = (await detailRes.json()) as {
+			topic: { canRetry: boolean; currentCount: number };
+		};
+		expect(detailBody.topic.currentCount).toBe(3);
+		expect(detailBody.topic.canRetry).toBe(true);
+
+		const send = mockDailyInputQueueSend();
+		send.mockClear();
+		const retryRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/retry`, {
+				method: "POST",
+				headers: { cookie },
+			}),
+		);
+		expect(retryRes.status).toBe(200);
+		expect(send).toHaveBeenCalledOnce();
+	});
+
+	it("keeps unarchived reads when insert fails after savable validation", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "保健", "睡眠");
+		const inputId = "00000000-0000-4000-b000-00000000009e";
+		await insertInput({
+			id: inputId,
+			userId: SEED.testUser.id,
+			topicId: topic.id,
+			title: "既読のみ",
+			body: "本文",
+			status: "read",
+			readAt: "2026-12-28T00:00:00.000Z",
+		});
+
+		mockDailyInputAi(VALID_INPUTS_JSON);
+		const insertSpy = vi
+			.spyOn(dailyInputDb, "insertGeneratedInputs")
+			.mockRejectedValueOnce(new Error("insert failed"));
+
+		const { retry } = await consumeDailyInputMessage({
+			topicId: topic.id,
+			userId: SEED.testUser.id,
+			jstDate: jstToday(),
+		});
+		expect(retry).toHaveBeenCalledOnce();
+
+		insertSpy.mockRestore();
+
+		const archiveRes = await workerFetch(
+			new Request("http://example.com/api/daily-inputs?status=read", {
+				headers: { cookie },
+			}),
+		);
+		const archiveBody = (await archiveRes.json()) as { inputs: Array<{ id: string }> };
+		expect(archiveBody.inputs).toHaveLength(0);
+
+		const topicInputsRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
+				headers: { cookie },
+			}),
+		);
+		const topicInputs = (await topicInputsRes.json()) as {
+			inputs: Array<{ id: string; status: string }>;
+		};
+		expect(topicInputs.inputs).toHaveLength(1);
+		expect(topicInputs.inputs[0]?.id).toBe(inputId);
+		expect(topicInputs.inputs[0]?.status).toBe("read");
 	});
 
 	it("enqueues generation on create and retry", async () => {
