@@ -8,10 +8,10 @@ describe("archiveDeletionLabel", () => {
     expect(archiveDeletionLabel(archivedAt, now)).toBe("削除まであと 3 日");
   });
 
-  it("shows sub-day label and expired label", () => {
+  it("shows soon label for sub-day remaining and expired", () => {
     const archivedAt = new Date("2026-01-02T00:00:00.000Z").toISOString();
     const now = new Date("2026-01-08T23:00:00.000Z");
-    expect(archiveDeletionLabel(archivedAt, now)).toBe("削除まであと 1 日未満");
+    expect(archiveDeletionLabel(archivedAt, now)).toBe("まもなく削除");
 
     const expired = new Date("2025-12-20T00:00:00.000Z").toISOString();
     expect(archiveDeletionLabel(expired, now)).toBe("まもなく削除");

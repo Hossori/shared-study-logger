@@ -107,7 +107,7 @@ self.addEventListener("message", (event) => {
 const DEFAULT_PUSH_TITLE = "学習記録シェア";
 
 /** デイリーインプット通知の置換用 tag。`data.tag` が `daily-input:` で始まるときだけ使う。 */
-function getDailyTipsNotificationTag(
+function getDailyInputNotificationTag(
   data: Record<string, unknown> | undefined,
 ): string | undefined {
   const tag = data?.tag;
@@ -146,7 +146,7 @@ self.addEventListener("push", (event) => {
   };
   const notificationTag =
     getStudyRecordNotificationTag(payload.data) ??
-    getDailyTipsNotificationTag(payload.data);
+    getDailyInputNotificationTag(payload.data);
   if (notificationTag) {
     notificationOptions.tag = notificationTag;
   }

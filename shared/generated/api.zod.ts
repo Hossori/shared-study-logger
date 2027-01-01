@@ -525,7 +525,10 @@ export const DailyInputTopic = zod.object({
   title: zod.string(),
   content: zod.string(),
   enabled: zod.boolean(),
-  currentCount: zod.int().min(dailyInputTopicCurrentCountMin),
+  currentCount: zod
+    .int()
+    .min(dailyInputTopicCurrentCountMin)
+    .describe("現行セット件数（未読と未アーカイブ既読の合計）"),
   lockedToday: zod.boolean(),
   canRetry: zod.boolean(),
   createdAt: Timestamp,
@@ -1446,10 +1449,14 @@ export const GetDailyInputTopicInputsHeader = zod.object({
 export const GetDailyInputTopicInputsResponse = DailyInputsResponse;
 
 /**
- * @summary デイリーインプット生成物一覧
+ * @summary デイリーインプット生成物一覧（status=read は archived_at がある既読のみ）
  */
 export const GetDailyInputsQueryParams = zod.object({
-  status: zod.enum(["unread", "read", "saved"]),
+  status: zod
+    .enum(["unread", "read", "saved"])
+    .describe(
+      "unread / saved はその status の行。read は archived_at が設定されたアーカイブ済み既読のみ",
+    ),
   topicId: zod.uuid().optional(),
 });
 

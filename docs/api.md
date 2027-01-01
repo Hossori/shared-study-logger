@@ -25,11 +25,11 @@
 | POST | `/api/push/subscribe` | 必要 | Push購読情報の登録（upsert）。`endpoint` は許可した Push Service の https のみ。他人所有の endpoint は 409 `endpoint_taken` |
 | DELETE | `/api/push/subscribe` | 必要 | Push購読の解除 |
 | GET | `/api/notifications` | 必要 | 有効なアプリ内通知一覧（全ユーザー。本文の `[label](https://...)` はクライアントでリンク化） |
-| GET | `/api/daily-input/topics` | 必要 | 有効トピック一覧（`currentCount` / `lockedToday` / `canRetry`）。任意 `includeDisabledWithSaved=1` |
+| GET | `/api/daily-input/topics` | 必要 | 有効トピック一覧（`currentCount` は現行セット件数、`lockedToday` / `canRetry`）。任意 `includeDisabledWithSaved=1` |
 | GET | `/api/daily-input/topics/:topicId` | 必要 | 自分のトピック（無効化済みを含む。`enabled` と `canRetry` を返す）。他人は 404 |
 | POST | `/api/daily-input/topics` | 必要 | トピック作成。生成は Queue。有効件数上限は 409 `topic_limit_reached` |
 | PATCH | `/api/daily-input/topics/:topicId` | 必要 | 自分の有効トピックのトピック名・内容更新。他人・無効は 404 |
-| DELETE | `/api/daily-input/topics/:topicId` | 必要 | 無効化。未読と未アーカイブ既読を削除し、保存済みは残す |
+| DELETE | `/api/daily-input/topics/:topicId` | 必要 | 無効化。未読、未アーカイブ既読、期限内のアーカイブ済み既読を削除し、保存済みは残す |
 | POST | `/api/daily-input/topics/:topicId/retry` | 必要 | `generation_needs_retry` があるときだけ Queue に積む。不可なら 409 `not_retryable`。enqueue 失敗は 503 |
 | GET | `/api/daily-input/topics/:topicId/inputs` | 必要 | トピックの現行セット（未読 + 未アーカイブ既読） |
 | GET | `/api/daily-inputs` | 必要 | 自分の生成物一覧。必須 `status=unread\|read\|saved`、任意 `topicId`（`read` は `archived_at` ありのみ） |

@@ -818,7 +818,7 @@ paths:
   /api/daily-inputs:
     get:
       operationId: getDailyInputs
-      summary: デイリーインプット生成物一覧
+      summary: デイリーインプット生成物一覧（status=read は archived_at がある既読のみ）
       security:
         - session: []
       parameters:
@@ -826,6 +826,7 @@ paths:
         - name: status
           in: query
           required: true
+          description: unread / saved はその status の行。read は archived_at が設定されたアーカイブ済み既読のみ
           schema:
             $ref: "#/components/schemas/DailyInputStatus"
         - name: topicId
@@ -1618,6 +1619,7 @@ components:
         currentCount:
           type: integer
           minimum: 0
+          description: 現行セット件数（未読と未アーカイブ既読の合計）
         lockedToday:
           type: boolean
         canRetry:

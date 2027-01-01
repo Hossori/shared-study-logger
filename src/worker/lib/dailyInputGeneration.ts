@@ -3,7 +3,7 @@
  * HTTP と Cron は AI を直接呼ばず、DAILY_INPUT_QUEUE に積む。
  */
 import {
-  DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS,
+  DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES,
   DAILY_INPUT_GENERATED_TITLE_MAX_GRAPHEMES,
   validateGeneratedInputItemsContent,
 } from "@shared/daily-input";
@@ -132,7 +132,7 @@ export function buildDailyInputGenerationMessages(input: {
         "あなたは日本語の短い学習インプットを作るアシスタントです。",
         "thinking は禁止です。出力は JSON だけにしてください。",
         '形式は { "inputs": [ { "title": "...", "body": "..." } ] } です。',
-        `題名は 1〜${DAILY_INPUT_GENERATED_TITLE_MAX_GRAPHEMES} 文字、本文は 1〜${DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS} 文字にしてください。`,
+        `題名は 1〜${DAILY_INPUT_GENERATED_TITLE_MAX_GRAPHEMES} 文字、本文は 1〜${DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES} 文字にしてください。`,
         "既存題名と同じ話題を繰り返さないでください。",
       ].join(""),
     },

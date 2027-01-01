@@ -11,11 +11,8 @@ export function archiveDeletionLabel(
   const expiresAt = new Date(archivedAt).getTime() + RETENTION_MS;
   const remainingMs = expiresAt - now.getTime();
   const dayMs = 24 * 60 * 60 * 1000;
-  if (remainingMs <= 0) {
-    return "まもなく削除";
-  }
   if (remainingMs < dayMs) {
-    return "削除まであと 1 日未満";
+    return "まもなく削除";
   }
   const days = Math.ceil(remainingMs / dayMs);
   return `削除まであと ${days} 日`;

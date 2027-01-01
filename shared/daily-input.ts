@@ -14,19 +14,14 @@ export const DAILY_INPUT_TOPIC_BODY_MAX_GRAPHEMES = 500;
 
 export const DAILY_INPUT_GENERATED_TITLE_MIN_GRAPHEMES = 1;
 export const DAILY_INPUT_GENERATED_TITLE_MAX_GRAPHEMES = 40;
-export const DAILY_INPUT_GENERATED_BODY_MIN_GRAPHEMES_EXCLUDING_URLS = 1;
-export const DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES_EXCLUDING_URLS = 160;
+export const DAILY_INPUT_GENERATED_BODY_MIN_GRAPHEMES = 1;
+export const DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES = 160;
 
 /** INSERT 前の DB 側上限（書記素）。超過分は末尾から切る。 */
 export const DAILY_INPUT_STORED_TITLE_MAX_GRAPHEMES = 200;
 export const DAILY_INPUT_STORED_BODY_MAX_GRAPHEMES = 2000;
 
 export const DAILY_INPUT_TIME_ZONE = "Asia/Tokyo";
-
-/** URL 末尾から除く約物。 */
-const URL_TRAILING_PUNCTUATION = new Set([".", ",", ")", "、", "」"]);
-
-const HTTP_URL_PATTERN = /https?:\/\/[^\s]+/gi;
 
 const jstDateFormatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: DAILY_INPUT_TIME_ZONE,
@@ -51,26 +46,6 @@ export const GeneratedInputItemSchema = z.object({
 export const GeneratedInputItemsPayloadSchema = z.object({
   inputs: z.array(GeneratedInputItemSchema),
 });
-
-function trimUrlTrailingPunctuation(raw: string): string {
-  let end = raw.length;
-  while (end > 0 && URL_TRAILING_PUNCTUATION.has(raw[end - 1]!)) {
-    end -= 1;
-  }
-  return raw.slice(0, end);
-}
-
-/** `https?://` から空白または文末までの URL を抜き出す。末尾の `.,)、」` は含めない。 */
-export function extractHttpUrls(text: string): string[] {
-  const urls: string[] = [];
-  for (const match of text.matchAll(HTTP_URL_PATTERN)) {
-    const trimmed = trimUrlTrailingPunctuation(match[0]);
-    if (trimmed.length > 0) {
-      urls.push(trimmed);
-    }
-  }
-  return urls;
-}
 
 export function isGraphemeCountInRange(
   text: string,
