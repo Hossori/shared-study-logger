@@ -14,15 +14,12 @@ import {
   archiveUnarchivedReadForTopic,
   countUnreadForTopic,
   currentJstDate,
-  deleteUnreadForTopic,
   DAILY_INPUT_CURRENT_SET_TARGET,
   DAILY_INPUT_RECENT_TITLE_LIMIT,
   getDailyInputTopicRow,
-  getTopicGenerationState,
   hasDailyInputGenerationLock,
   hasUnarchivedReadForTopic,
   insertDailyInputGenerationLock,
-  isNewJstProcessingDayForTopic,
   insertGeneratedInputs,
   listTopicInputsForDuplicateCheck,
   listTopicsNeedingGeneration,
@@ -258,31 +255,15 @@ export async function processDailyInputQueueMessage(
   const hadUnarchivedRead = await hasUnarchivedReadForTopic(env.DB, topic.id);
   const unreadCount = await countUnreadForTopic(env.DB, topic.id);
 
-  const state = await getTopicGenerationState(
-    env.DB,
-    topic.id,
-    message.jstDate,
-  );
+  if (
+    unreadCount >= DAILY_INPUT_CURRENT_SET_TARGET &&
+    !hadUnarchivedRead
+  ) {
+    return "ack";
+  }
 
-  const isNewJstDay = await isNewJstProcessingDayForTopic(
-    env.DB,
-    topic.id,
-    message.jstDate,
-  );
-  const shouldReplaceDailySet = hadUnarchivedRead && isNewJstDay;
-
-  let neededCount: number;
-  let replaceDailySet = false;
-  if (shouldReplaceDailySet) {
-    neededCount = DAILY_INPUT_CURRENT_SET_TARGET;
-    replaceDailySet = true;
-  } else if (state.currentCount < DAILY_INPUT_CURRENT_SET_TARGET) {
-    if (hadUnarchivedRead && unreadCount === 0) {
-      neededCount = DAILY_INPUT_CURRENT_SET_TARGET - unreadCount;
-    } else {
-      neededCount = DAILY_INPUT_CURRENT_SET_TARGET - state.currentCount;
-    }
-  } else {
+  const neededCount = DAILY_INPUT_CURRENT_SET_TARGET - unreadCount;
+  if (neededCount <= 0) {
     return "ack";
   }
   const existingInputs = await listTopicInputsForDuplicateCheck(
@@ -322,14 +303,7 @@ export async function processDailyInputQueueMessage(
     return "ack";
   }
 
-  if (replaceDailySet) {
-    if (hadUnarchivedRead) {
-      await archiveUnarchivedReadForTopic(env.DB, topic.id);
-    }
-    if (unreadCount > 0) {
-      await deleteUnreadForTopic(env.DB, topic.id);
-    }
-  } else if (hadUnarchivedRead && unreadCount === 0) {
+  if (hadUnarchivedRead) {
     await archiveUnarchivedReadForTopic(env.DB, topic.id);
   }
 

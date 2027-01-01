@@ -471,7 +471,7 @@ describe("daily input routes and jobs", () => {
 		expect(topicInputs.inputs.every((row) => row.status === "unread")).toBe(true);
 	});
 
-	it("does not regenerate on the same JST day when three reads fill the set", async () => {
+	it("archives three reads and fills to three unread on the same JST day", async () => {
 		const { cookie } = await loginUser();
 		const topic = await createTopic(cookie, "倫理", "ケアの原則");
 		const readIds = [
@@ -500,7 +500,7 @@ describe("daily input routes and jobs", () => {
 			jstDate: jstToday(),
 		});
 		expect(ack).toHaveBeenCalledOnce();
-		expect(run).not.toHaveBeenCalled();
+		expect(run).toHaveBeenCalledOnce();
 
 		const topicInputsRes = await workerFetch(
 			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
@@ -508,10 +508,10 @@ describe("daily input routes and jobs", () => {
 			}),
 		);
 		const topicInputs = (await topicInputsRes.json()) as {
-			inputs: Array<{ id: string; status: string }>;
+			inputs: Array<{ status: string }>;
 		};
 		expect(topicInputs.inputs).toHaveLength(3);
-		expect(topicInputs.inputs.every((row) => row.status === "read")).toBe(true);
+		expect(topicInputs.inputs.every((row) => row.status === "unread")).toBe(true);
 	});
 
 	it("archives one read and saves three new items on the next JST day", async () => {
@@ -557,7 +557,7 @@ describe("daily input routes and jobs", () => {
 		expect(topicInputs.inputs.every((row) => row.status === "unread")).toBe(true);
 	});
 
-	it("fills shortfall on retry without replacing same-day partial generation", async () => {
+	it("archives reads and fills unread shortfall on same-day partial retry", async () => {
 		const { cookie } = await loginUser();
 		const topic = await createTopic(cookie, "数学", "因数分解");
 		const jstDate = jstToday();
@@ -586,7 +586,7 @@ describe("daily input routes and jobs", () => {
 			createdAt: new Date().toISOString(),
 		});
 
-		const run = mockDailyInputAi(
+		mockDailyInputAi(
 			JSON.stringify({
 				inputs: [
 					{ title: "追加1", body: "足りない分だけ追加する1。" },
@@ -609,13 +609,8 @@ describe("daily input routes and jobs", () => {
 			inputs: Array<{ id: string; status: string }>;
 		};
 		expect(topicInputs.inputs).toHaveLength(3);
+		expect(topicInputs.inputs.every((row) => row.status === "unread")).toBe(true);
 		expect(topicInputs.inputs.some((row) => row.id === partialUnreadId)).toBe(true);
-		expect(run).toHaveBeenCalledOnce();
-		expect(
-			topicInputs.inputs.some(
-				(row) => row.id === readId && row.status === "read",
-			),
-		).toBe(true);
 
 		const archiveRes = await workerFetch(
 			new Request("http://example.com/api/daily-inputs?status=read", {
@@ -623,15 +618,20 @@ describe("daily input routes and jobs", () => {
 			}),
 		);
 		const archiveBody = (await archiveRes.json()) as { inputs: Array<{ id: string }> };
-		expect(archiveBody.inputs.some((row) => row.id === readId)).toBe(false);
+		expect(archiveBody.inputs.some((row) => row.id === readId)).toBe(true);
 	});
 
-	it("archives a mixed set and saves three new items on the next JST day", async () => {
+	it("keeps prior unreads and adds one unread on new JST day with two unreads and one read", async () => {
 		const { cookie } = await loginUser();
 		const topic = await createTopic(cookie, "情報", "検索のコツ");
 		await insertGenerationLock(topic.id, jstOffsetDays(-1));
+		const readId = "00000000-0000-4000-b000-000000000091";
+		const unreadIds = [
+			"00000000-0000-4000-b000-000000000092",
+			"00000000-0000-4000-b000-000000000093",
+		];
 		await insertInput({
-			id: "00000000-0000-4000-b000-000000000091",
+			id: readId,
 			userId: SEED.testUser.id,
 			topicId: topic.id,
 			title: "既読",
@@ -639,24 +639,22 @@ describe("daily input routes and jobs", () => {
 			status: "read",
 			readAt: "2026-12-30T00:00:00.000Z",
 		});
-		await insertInput({
-			id: "00000000-0000-4000-b000-000000000092",
-			userId: SEED.testUser.id,
-			topicId: topic.id,
-			title: "未読1",
-			body: "未読本文1",
-			status: "unread",
-		});
-		await insertInput({
-			id: "00000000-0000-4000-b000-000000000093",
-			userId: SEED.testUser.id,
-			topicId: topic.id,
-			title: "未読2",
-			body: "未読本文2",
-			status: "unread",
-		});
+		for (const [index, id] of unreadIds.entries()) {
+			await insertInput({
+				id,
+				userId: SEED.testUser.id,
+				topicId: topic.id,
+				title: `未読${index + 1}`,
+				body: `未読本文${index + 1}`,
+				status: "unread",
+			});
+		}
 
-		mockDailyInputAi(VALID_INPUTS_JSON);
+		mockDailyInputAi(
+			JSON.stringify({
+				inputs: [{ title: "追加1", body: "3件目の未読として足す。" }],
+			}),
+		);
 		await consumeDailyInputMessage({
 			topicId: topic.id,
 			userId: SEED.testUser.id,
@@ -669,11 +667,7 @@ describe("daily input routes and jobs", () => {
 			}),
 		);
 		const archiveBody = (await archiveRes.json()) as { inputs: Array<{ id: string }> };
-		expect(
-			archiveBody.inputs.some(
-				(row) => row.id === "00000000-0000-4000-b000-000000000091",
-			),
-		).toBe(true);
+		expect(archiveBody.inputs.some((row) => row.id === readId)).toBe(true);
 
 		const topicInputsRes = await workerFetch(
 			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
@@ -685,11 +679,9 @@ describe("daily input routes and jobs", () => {
 		};
 		expect(topicInputs.inputs).toHaveLength(3);
 		expect(topicInputs.inputs.every((row) => row.status === "unread")).toBe(true);
-		expect(
-			topicInputs.inputs.some(
-				(row) => row.id === "00000000-0000-4000-b000-000000000092",
-			),
-		).toBe(false);
+		for (const id of unreadIds) {
+			expect(topicInputs.inputs.some((row) => row.id === id)).toBe(true);
+		}
 	});
 
 	it("archives three unarchived reads and saves a new set on the next JST day", async () => {
