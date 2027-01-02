@@ -304,6 +304,53 @@ test("ログアウト後は /login に戻る。失敗時はログイン状態を
   await expect(page).toHaveURL(/\/login/);
 });
 
+test("ログイン後ハンバーガーからデイリーインプットの空状態が見える", async ({
+  page,
+}) => {
+  await loginAsUser(page);
+
+  const headers = currentClientApiVersionHeaders();
+  const listed = await page.request.get("/api/daily-input/topics", { headers });
+  expect(
+    listed.ok(),
+    `GET /api/daily-input/topics failed: ${listed.status()}`,
+  ).toBe(true);
+  const body = (await listed.json()) as { topics: Array<{ id: string }> };
+  for (const topic of body.topics) {
+    const deleted = await page.request.delete(
+      `/api/daily-input/topics/${topic.id}`,
+      { headers },
+    );
+    expect(
+      deleted.ok(),
+      `DELETE /api/daily-input/topics/${topic.id} failed: ${deleted.status()}`,
+    ).toBe(true);
+  }
+
+  await page.getByRole("button", { name: "メニュー", exact: true }).click();
+  await page.getByRole("link", { name: "デイリーインプット" }).click();
+  await expect(page).toHaveURL(/\/daily-input$/);
+  await expect(page.getByRole("heading", { name: "デイリーインプット" })).toBeVisible();
+  await expect(page.getByText("まだトピックがありません")).toBeVisible();
+  await expect(page.getByRole("button", { name: "トピックを追加" })).toBeVisible();
+  await page.getByRole("button", { name: "トピックを追加" }).click();
+  await expect(page.locator("#daily-input-create-title")).toBeVisible();
+  await expect(page.locator("#daily-input-create-content")).toBeVisible();
+  await expect(page.locator("#daily-input-create-title")).toHaveAccessibleName(
+    "トピック名",
+  );
+  await expect(page.locator("#daily-input-create-content")).toHaveAccessibleName(
+    "内容",
+  );
+  await expect(page.getByText("tips")).toHaveCount(0);
+  await page.getByRole("button", { name: "キャンセル" }).click();
+  await expect(page.getByRole("heading", { name: "トピックを追加" })).toBeHidden();
+  await page.getByRole("button", { name: "メニュー", exact: true }).click();
+  await page.getByRole("link", { name: "学習記録" }).click();
+  await expect(page).toHaveURL(/\/?$/);
+  await expect(page.getByRole("heading", { name: /学習記録/ })).toBeVisible();
+});
+
 test("ADMIN は通知管理でき、USER は 403", async ({ page }) => {
   await loginAsAdmin(page);
   await page.getByLabel("プロフィールメニュー").click();

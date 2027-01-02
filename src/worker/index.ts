@@ -7,6 +7,8 @@ import { usersRoutes } from "./routes/users";
 import { pushRoutes } from "./routes/push";
 import { notificationsRoutes } from "./routes/notifications";
 import { adminNotificationsRoutes } from "./routes/admin-notifications";
+import { dailyInputTopicsRoutes } from "./routes/daily-input-topics";
+import { dailyInputsRoutes } from "./routes/daily-inputs";
 import {
   adminGroupsRoutes,
   adminUsersRoutes,
@@ -18,6 +20,12 @@ import { getPushSubscriptionsForUser } from "./lib/db";
 import { jsonParsed } from "./lib/httpSchema";
 import { sendPushNotification, type PushQueueMessage } from "./lib/push";
 import { SECURITY_HEADERS } from "./lib/securityHeaders";
+import {
+  isPushQueueName,
+  isDailyInputQueueName,
+  processDailyInputSchedule,
+  processDailyInputQueueBatch,
+} from "./lib/dailyInputGeneration";
 
 const app = new Hono<{ Bindings: Env; Variables: AuthVariables }>();
 
@@ -41,6 +49,7 @@ app.get("/api/", (c) =>
 // /api/users/*、/api/notifications、/api/admin/* は各ルートファイル内で
 // requireAuth を個別に適用し、/api/groups 以下は丸ごと requireAuth 必須にする。
 // /api/admin/* はさらに requireAdmin（USER は 403）。
+// /api/daily-input/topics と /api/daily-inputs はログイン必須。他人の ID は各ハンドラで 404。
 app.route("/api/auth", authRoutes);
 app.route("/api/users", usersRoutes);
 app.use("/api/groups/*", requireAuth);
@@ -48,6 +57,12 @@ app.route("/api/groups", groupsRoutes);
 app.route("/api/groups", recordsRoutes);
 app.route("/api/push", pushRoutes);
 app.route("/api/notifications", notificationsRoutes);
+app.use("/api/daily-input/topics", requireAuth);
+app.use("/api/daily-input/topics/*", requireAuth);
+app.route("/api/daily-input/topics", dailyInputTopicsRoutes);
+app.use("/api/daily-inputs", requireAuth);
+app.use("/api/daily-inputs/*", requireAuth);
+app.route("/api/daily-inputs", dailyInputsRoutes);
 app.route("/api/admin/users", adminUsersRoutes);
 app.route("/api/admin/groups", adminGroupsRoutes);
 app.route("/api/admin/notifications", adminNotificationsRoutes);
@@ -123,7 +138,26 @@ export async function processPushQueueBatch(
 	}
 }
 
+export async function processQueueBatch(
+	batch: MessageBatch<unknown>,
+	env: Env,
+): Promise<void> {
+	if (isPushQueueName(batch.queue)) {
+		await processPushQueueBatch(batch, env);
+		return;
+	}
+	if (isDailyInputQueueName(batch.queue)) {
+		await processDailyInputQueueBatch(batch, env);
+		return;
+	}
+	console.error("Unknown queue", batch.queue);
+	for (const message of batch.messages) {
+		message.retry();
+	}
+}
+
 export default {
 	fetch: app.fetch,
-	queue: (batch, env) => processPushQueueBatch(batch, env),
+	queue: (batch, env) => processQueueBatch(batch, env),
+	scheduled: (_controller, env) => processDailyInputSchedule(env),
 } satisfies ExportedHandler<Env>;

@@ -7,6 +7,7 @@
 - `/login` — `GuestRoute`（ログイン済みなら `/`）
 - `/` と `/users/:userId` — `ProtectedRoute`（未ログインなら `/login`）
 - `/settings` — `ProtectedRoute`（時刻入力 UI などユーザー設定）
+- `/daily-input` `/daily-input/archive` `/daily-input/saved` `/daily-input/topics/:topicId` — `ProtectedRoute`（デイリーインプット。契約は [daily-input.md](daily-input.md)）
 - `/mypage` — 自分の `/users/:userId` へ Navigate
 - `/admin/notifications` と `/admin/groups` — `AdminRoute`（USER は 403 画面）
 - その他 — `NotFoundPage`
@@ -47,4 +48,6 @@
 - `src/react-app/app/guards/ProtectedRoute.tsx`
 - `src/react-app/app/guards/GuestRoute.tsx`
 - `src/react-app/pages/HomePage.tsx`
+- `src/react-app/pages/DailyInputTopicsPage.tsx`
 - `src/react-app/features/groups/selectedGroup.ts`
+- `src/react-app/app/shell/AppNavMenu.tsx`（ハンバーガーメニュー）

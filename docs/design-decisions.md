@@ -22,6 +22,22 @@ Python Workers（FastAPI）は無料プランの CPU 制限・コールドスタ
 
 投稿 API の CPU・サブリクエストを圧迫しないため。送信は `queue()` 側。1 人 1 メッセージにし、1 件の失敗が他メンバーへ波及しないようにする。
 
+### デイリーインプット の生成も Queue で非同期
+
+作成・再試行・Cron は `DAILY_INPUT_QUEUE` に積む。HTTP と Cron は Workers AI を直接呼ばない。Free の CPU 10 ms とサブリクエスト上限を、作成 API でも避けるため。デイリーインプット Queue の `maxBatchSize` は 1。契約は [features/daily-input.md](features/daily-input.md)。
+
+### デイリーインプット の文字数は画面と同じ数え方
+
+既存 API の `maxLength` は JS コードポイント上限。デイリーインプットの入力・残り文字数・API 拒否・保存前の切り詰めは、`Intl.Segmenter` で画面の文字数として数える（`shared/grapheme.ts`）。フォームと Worker は `shared/daily-input.ts` を共有する。OAS の `maxLength` はそのままにし、画面の文字数上限は `shared/schemas.ts` の overlay。D1 の CHECK だけは SQLite の `length()` なので、保存 200 / 2000 文字に対し標準絵文字で 1 文字最大 10 コードポイント想定で `2000` / `20000`（保存上限 × 10）とする。
+
+### Workers AI は development でバインドしない
+
+Workers AI にローカル模擬は無く、バインドすると remote 接続が必須になる。`development`（`pnpm dev` / e2e）と `test` では AI を付けず、資格情報なしで起動する。本番は `bindings.ai({ dev: { remote: true } })`。preview は `AI` と preview 専用 `daily-input-preview` Queue を付け、本番 Queue と Cron は付けない。設定正本は `cloudflare.config.ts`。
+
+### 生成モデルは JSON Mode に依存しない
+
+既定は `@cf/google/gemma-4-26b-a4b-it`、切替は `@cf/zai-org/glm-4.7-flash`。公式 JSON Mode の対応一覧にこの 2 モデルは無い。thinking を切り、本文から JSON を取り出して Zod で検証する。
+
 ### フロント API は axios（`api.ts`）
 
 学習目的で採用。インターセプターで `ApiError` 変換・JSON ヘッダ付与を集約する。呼び出し側は `apiGet` / `apiPost` / `apiPatch` / `apiDelete`。Worker 側は `fetch` / Web 標準のまま。

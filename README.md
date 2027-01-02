@@ -1,7 +1,7 @@
 # 学習記録シェア (shared-study-logger)
 
 グループ単位で学習記録を共有し、メンバーが記録を投稿すると他のメンバーへ Web Push 通知で
-知らせる学習記録共有アプリです。Cloudflare Workers 上に単一の Worker（API + 静的アセット配信）
+知らせる学習記録共有アプリです。ログインユーザー本人向けの デイリーインプット も扱います。Cloudflare Workers 上に単一の Worker（API + 静的アセット配信）
 としてデプロイされ、PWA としてスマートフォンのホーム画面にも追加できます。
 
 このプロジェクトの正本ドキュメントは、この `README.md`（セットアップ・デプロイ）・
@@ -22,6 +22,7 @@
 - マイページでのプロフィール編集・パスワード変更、アプリ内お知らせ
 - 管理者画面（ユーザー・グループ・所属・お知らせの管理。`users.role = ADMIN` のみ）
 - 記録投稿時、同じグループの他メンバーへ Web Push 通知を送信（Cloudflare Queues 経由）
+- 本人向けデイリーインプット（トピック管理、Workers AI による日次生成、既読・保存・アーカイブ。生成は Cloudflare Queues 経由）
 - PWA 対応（ホーム画面への追加、Service Worker によるオフラインキャッシュ、Push 通知受信）
 
 ## 技術スタック
@@ -37,7 +38,8 @@
 | インフラ         | Cloudflare Workers（単一Worker + Static Assets）                                                                                      |
 | データベース     | Cloudflare D1（SQLite互換）                                                                                                           |
 | セッションストア | Cloudflare Workers KV                                                                                                                 |
-| 非同期処理       | Cloudflare Queues（Push通知の非同期配信・DLQ付き）                                                                                    |
+| 非同期処理       | Cloudflare Queues（Push通知と デイリーインプット 生成。それぞれ DLQ 付き）                                                                     |
+| 生成             | Workers AI（デイリーインプット。本番・preview でバインド）                                                                                    |
 | Push通知         | Web Push（VAPID）、`@pushforge/builder`                                                                                               |
 | PWA              | `vite-plugin-pwa`（`injectManifest`戦略）、Workbox                                                                                    |
 | バリデーション   | Zod（`openapi/api.yaml` を正本に Orval で `shared/generated/` を生成し、`shared/schemas.ts` が差分を補う。フロント・Worker 共通）    |
@@ -52,15 +54,15 @@ D1 のテーブル定義・ER図・インデックス・マイグレーション
 shared-study-logger/
   src/
     worker/            # Hono API + Cloudflare Queuesコンシューマ（バックエンド）
-      index.ts           # fetch(Hono app) と queue() をexport
-      routes/            # auth / users / groups / records / push / notifications / admin-* の各エンドポイント
-      lib/               # 認証・セッション・DBアクセス・Push送信・応答検証のヘルパー
+      index.ts           # fetch(Hono app)、queue()、scheduled() をexport
+      routes/            # auth / users / groups / records / push / notifications / daily-input-* / admin-* の各エンドポイント
+      lib/               # 認証・セッション・DBアクセス・Push送信・デイリーインプット生成・応答検証のヘルパー
       middleware/        # 認証・管理者・クライアント API 版のミドルウェア
       types/env.d.ts     # cf workers types が生成しないシークレットの型補完
     react-app/         # Reactフロントエンド
       app/               # 起動、ルータ、ガード、シェル、横断エフェクト
       pages/             # URL に対応する画面（複数 feature の合成）
-      features/          # 認証・グループ・記録・通知・Push・PWA（他 feature を import しない）
+      features/          # 認証・グループ・記録・通知・Push・PWA・daily-input（他 feature を import しない）
       stores/            # アプリ全体の設定（preferencesStore。正本は localStorage）
       components/        # 共有 UI。ui/ はドメイン非依存（shadcn 系の Button, Field, ErrorMessage 等）
       hooks/             # 共有 hook
@@ -90,7 +92,8 @@ pnpm install
 ### 2. Cloudflareリソースの準備
 
 このプロジェクトは D1（`shared-study-logger-db`）・KV（`SESSIONS`）・Queue（`push-notifications` /
-`push-notifications-dlq`）を利用します。`cloudflare.config.ts` に本番リソースの ID が設定されていますが、
+`push-notifications-dlq` / `daily-input` / `daily-input-dlq`）・Workers AI を利用します。
+`cloudflare.config.ts` に本番リソースの ID が設定されていますが、
 ローカル開発では Vite / Miniflare がローカル永続化（`.cloudflare/state`）を使うため、追加の準備は不要です。
 別環境で作り直す場合は以下を参考にしてください。
 
@@ -99,8 +102,17 @@ pnpm exec cf d1 create --name shared-study-logger-db
 pnpm exec cf kv namespaces create --title SESSIONS
 pnpm exec cf queues create --queue-name push-notifications
 pnpm exec cf queues create --queue-name push-notifications-dlq
+pnpm exec cf queues create --queue-name daily-input
+pnpm exec cf queues create --queue-name daily-input-dlq
+# preview 用（本番 Queue には接続しない）
+pnpm exec cf queues create --queue-name daily-input-preview
+pnpm exec cf queues create --queue-name daily-input-preview-dlq
 # cloudflare.config.ts の d1 id / kv id を出力内容に置き換える
 ```
+
+Workers AI にローカル模擬はありません。`development`（`pnpm dev`）と CI の e2e は AI をバインドしないため、Cloudflare トークンなしで起動できます。
+本番は `AI` を `dev: { remote: true }` でバインドします。ローカルで本番モードの remote 推論を行うと、実アカウントの Neurons を消費します。
+preview の作成・再試行確認にも AI バインディングが必要です。契約は [`docs/features/daily-input.md`](docs/features/daily-input.md)。
 
 ### 3. ローカルD1へのマイグレーション適用
 
@@ -159,9 +171,10 @@ pnpm dev
 型付けしないため、`src/worker/types/env.d.ts` でグローバル`interface Env`の宣言マージにより
 型を補完しています（`pnpm run cf-typegen` を再実行しても上書きされません）。
 
-D1・KV・Queueのバインディング（`DB` / `SESSIONS` / `PUSH_QUEUE`）は `cloudflare.config.ts`
-で設定済みのため、環境変数としての追加設定は不要です。
-`VAPID_*` 3つは `cloudflare.config.ts` の本番・テストで `bindings.secret()` として宣言し、値は上表のとおりローカルでは `.dev.vars`、本番では `cf workers secrets update` で渡します。preview は Queue 未接続で Web Push を送らないため、これらのシークレットは宣言しません。
+D1・KV・Queue・AI のバインディング（`DB` / `SESSIONS` / `PUSH_QUEUE` / `DAILY_INPUT_QUEUE` / `AI`）と
+`DAILY_INPUT_MODEL` は `cloudflare.config.ts` で設定済みのため、環境変数としての追加設定は不要です。
+`development` と `test` には `AI` がありません。
+`VAPID_*` 3つは `cloudflare.config.ts` の本番・テストで `bindings.secret()` として宣言し、値は上表のとおりローカルでは `.dev.vars`、本番では `cf workers secrets update` で渡します。preview は Web Push を送らないため、これらのシークレットは宣言しません。
 
 ## ビルド・検証
 
@@ -211,8 +224,8 @@ Time Travel の復旧ポイントと、Cloudflare が migration 成功後に保�
 
 GitHub リポジトリの Secrets に `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` が必要です。
 トークンは対象アカウントに限定し、Worker デプロイには Workers Scripts: Edit、
-D1 適用には D1 Edit を付与します（既存バインディング利用時に不足すれば KV / Queues の
-必要最小権限を追加）。これらは GitHub Environment `production` のシークレットとして設定します。
+D1 適用には D1 Edit を付与します（既存バインディング利用時に不足すれば KV / Queues / Workers AI の
+必要最小権限を追加）。リリース前に Queues と Workers AI が足りるか確認します。これらは GitHub Environment `production` のシークレットとして設定します。
 タグ push がリリース意思になるため、Required reviewers は不要です。
 
 ローカルから直接デプロイする場合は Cloudflare への `pnpm exec cf auth login` が必要です。
@@ -283,7 +296,7 @@ Push通知有効化までのE2E動作確認を行うことを推奨します。
 `pnpm run deploy`（`cf deploy --prebuilt`）は本番に出すので使わない。
 preview は共有環境なので、後から出した PR が Worker と D1 を上書きする。
 URL は `https://shared-study-logger-preview.<subdomain>.workers.dev`。
-Queue は未接続のため Web Push は送らない。
+Push 用 Queue は未接続のため Web Push は送らない。デイリーインプット生成は preview 専用 Queue（`daily-input-preview`）を使い、本番の `daily-input` には接続しない。Cron は付けないので、手動の作成・再試行だけ確認できる。
 
 #### 事前準備
 
@@ -293,7 +306,7 @@ Queue は未接続のため Web Push は送らない。
 2. GitHub Settings → Environments に `preview` を作成する。Required reviewers は付けない
 3. Environment `preview` に `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` を設定する
 4. トークンは対象アカウントに限定し、Worker デプロイには Workers Scripts: Edit、
-   D1 適用には D1 Edit を付与する
+   D1 適用には D1 Edit を付与する。preview のデイリーインプット生成には Queues と Workers AI も必要
 
 #### 手動デプロイ
 
@@ -329,6 +342,10 @@ Ready 化では preview しない。成功しても PR へはコメントしな�
 | KV                         | `SESSIONS`               | `866cf1c34dda41199499692e4252bb6e`（binding: `SESSIONS`）       |
 | Queue（producer/consumer） | `push-notifications`     | binding: `PUSH_QUEUE`                                           |
 | Queue（Dead Letter Queue） | `push-notifications-dlq` | `push-notifications`コンシューマの`dead_letter_queue`として設定 |
+| Queue（producer/consumer） | `daily-input`             | binding: `DAILY_INPUT_QUEUE`                                           |
+| Queue（Dead Letter Queue） | `daily-input-dlq`         | `daily-input`コンシューマの`dead_letter_queue`として設定         |
+| Workers AI                 | —                        | binding: `AI`（`dev: { remote: true }`）                        |
+| Cron                       | `0 21 * * *`（06:00 JST） | `scheduled()`。期限切れアーカイブ削除のあとデイリーインプット生成を Queue へ      |
 
 ## Cloudflareリソース一覧（preview）
 
@@ -337,12 +354,20 @@ Ready 化では preview しない。成功しても PR へはコメントしな�
 | Worker   | `shared-study-logger-preview` | `cf deploy --prebuilt --mode preview` |
 | D1       | `shared-study-logger-db-preview` | `95d74ca6-3d93-4db0-8f6e-c808da94f516`（binding: `DB`） |
 | KV       | `shared-study-logger-preview-SESSIONS` | `d3ec52361c2d4305b82010fad748b50e`（binding: `SESSIONS`） |
+| Queue（producer/consumer） | `daily-input-preview` | binding: `DAILY_INPUT_QUEUE` |
+| Queue（Dead Letter Queue） | `daily-input-preview-dlq` | `daily-input-preview`コンシューマの`dead_letter_queue`として設定 |
+| Workers AI | — | binding: `AI` |
 
-preview に Queue は無い。本番の `push-notifications` には接続しない。
+preview に Push 用 Queue・Cron・`VAPID_*` シークレット宣言は無い。本番の `push-notifications` と `daily-input` には接続しない。
 
 ## Push通知・VAPID鍵について
 
 VAPID 鍵の置き場所は「環境変数・シークレット一覧」。送信フロー・iOS 制約は [`docs/features/push.md`](docs/features/push.md)。
+
+## デイリーインプット
+
+画面は `/daily-input`。生成・保存時の文字数・ロック・再試行の契約は [`docs/features/daily-input.md`](docs/features/daily-input.md)。
+Queue 作成、AI バインディング、Neurons、preview 分離は「Cloudflareリソースの準備」とリソース一覧。
 
 ## 既知の注意点・制約
 

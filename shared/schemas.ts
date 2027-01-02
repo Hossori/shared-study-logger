@@ -55,7 +55,24 @@ import {
   UserRole as UserRoleSchemaGen,
   UsersResponse as UsersResponseSchemaGen,
   VapidPublicKeyResponse as VapidPublicKeyResponseSchemaGen,
+  CreateDailyInputTopicRequest as CreateDailyInputTopicRequestGen,
+  DailyInput as DailyInputSchemaGen,
+  DailyInputResponse as DailyInputResponseSchemaGen,
+  DailyInputsResponse as DailyInputsResponseSchemaGen,
+  DailyInputStatus as DailyInputStatusSchemaGen,
+  DailyInputTopic as DailyInputTopicSchemaGen,
+  DailyInputTopicResponse as DailyInputTopicResponseSchemaGen,
+  DailyInputTopicsResponse as DailyInputTopicsResponseSchemaGen,
+  GetDailyInputsQueryParams as GetDailyInputsQueryParamsGen,
+  UpdateDailyInputTopicRequest as UpdateDailyInputTopicRequestGen,
 } from "./generated/api.zod";
+import {
+  isGraphemeCountInRange,
+  DAILY_INPUT_TOPIC_BODY_MAX_GRAPHEMES,
+  DAILY_INPUT_TOPIC_BODY_MIN_GRAPHEMES,
+  DAILY_INPUT_TOPIC_TITLE_MAX_GRAPHEMES,
+  DAILY_INPUT_TOPIC_TITLE_MIN_GRAPHEMES,
+} from "./daily-input";
 
 export {
   AVATAR_KEYS,
@@ -355,3 +372,99 @@ export const UpdateInAppNotificationRequestSchema =
 export type UpdateInAppNotificationRequest = z.infer<
   typeof UpdateInAppNotificationRequestSchema
 >;
+
+// ---- デイリーインプット -----------------------------------------------------
+
+export const DailyInputStatusSchema = DailyInputStatusSchemaGen;
+export type DailyInputStatus = z.infer<typeof DailyInputStatusSchema>;
+
+export const DailyInputTopicSchema = DailyInputTopicSchemaGen;
+export type DailyInputTopic = z.infer<typeof DailyInputTopicSchema>;
+
+export const DailyInputTopicResponseSchema = DailyInputTopicResponseSchemaGen;
+export type DailyInputTopicResponse = z.infer<
+  typeof DailyInputTopicResponseSchema
+>;
+
+export const DailyInputTopicsResponseSchema = DailyInputTopicsResponseSchemaGen;
+export type DailyInputTopicsResponse = z.infer<
+  typeof DailyInputTopicsResponseSchema
+>;
+
+function refineTopicTitle(title: string, ctx: z.RefinementCtx): void {
+  if (
+    !isGraphemeCountInRange(
+      title,
+      DAILY_INPUT_TOPIC_TITLE_MIN_GRAPHEMES,
+      DAILY_INPUT_TOPIC_TITLE_MAX_GRAPHEMES,
+    )
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      message: "title_grapheme_length",
+      path: ["title"],
+    });
+  }
+}
+
+function refineTopicContent(content: string, ctx: z.RefinementCtx): void {
+  if (
+    !isGraphemeCountInRange(
+      content,
+      DAILY_INPUT_TOPIC_BODY_MIN_GRAPHEMES,
+      DAILY_INPUT_TOPIC_BODY_MAX_GRAPHEMES,
+    )
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      message: "content_grapheme_length",
+      path: ["content"],
+    });
+  }
+}
+
+export const CreateDailyInputTopicRequestSchema =
+  CreateDailyInputTopicRequestGen.extend({
+    title: z.string().trim().min(1),
+    content: z.string().trim().min(1),
+  }).superRefine((data, ctx) => {
+    refineTopicTitle(data.title, ctx);
+    refineTopicContent(data.content, ctx);
+  });
+export type CreateDailyInputTopicRequest = z.infer<
+  typeof CreateDailyInputTopicRequestSchema
+>;
+
+export const UpdateDailyInputTopicRequestSchema =
+  UpdateDailyInputTopicRequestGen.extend({
+    title: z.string().trim().min(1).optional(),
+    content: z.string().trim().min(1).optional(),
+  }).superRefine((data, ctx) => {
+    if (data.title === undefined && data.content === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        message: "empty_update",
+      });
+    }
+    if (data.title !== undefined) {
+      refineTopicTitle(data.title, ctx);
+    }
+    if (data.content !== undefined) {
+      refineTopicContent(data.content, ctx);
+    }
+  });
+export type UpdateDailyInputTopicRequest = z.infer<
+  typeof UpdateDailyInputTopicRequestSchema
+>;
+
+export const DailyInputSchema = DailyInputSchemaGen;
+export type DailyInput = z.infer<typeof DailyInputSchema>;
+
+export const DailyInputResponseSchema = DailyInputResponseSchemaGen;
+export type DailyInputResponse = z.infer<typeof DailyInputResponseSchema>;
+
+export const DailyInputsResponseSchema = DailyInputsResponseSchemaGen;
+export type DailyInputsResponse = z.infer<typeof DailyInputsResponseSchema>;
+
+export const ListDailyInputsQuerySchema = GetDailyInputsQueryParamsGen;
+export type ListDailyInputsQuery = z.infer<typeof ListDailyInputsQuerySchema>;

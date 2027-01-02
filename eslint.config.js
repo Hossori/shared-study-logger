@@ -50,7 +50,7 @@ export default tseslint.config(
 						},
 						{
 							regex:
-								"^(\\.\\./)+((auth|groups|records|notifications|push|pwa)(/|$)|features/|app(/|$)|pages(/|$))",
+								"^(\\.\\./)+((auth|groups|records|notifications|push|pwa|daily-input)(/|$)|features/|app(/|$)|pages(/|$))",
 							message:
 								"feature は他 feature・app・pages を import しない。合成は pages と app で行う。",
 						},

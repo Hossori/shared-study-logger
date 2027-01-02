@@ -672,6 +672,228 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /api/daily-input/topics:
+    get:
+      operationId: getDailyInputTopics
+      summary: 有効なデイリーインプットトピック一覧
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+      responses:
+        "200":
+          description: トピック一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyInputTopicsResponse"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: postDailyInputTopic
+      summary: トピック作成
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDailyInputTopicRequest"
+      responses:
+        "201":
+          description: 作成したトピック
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyInputTopicResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/daily-input/topics/{topicId}:
+    get:
+      operationId: getDailyInputTopic
+      summary: トピック取得
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+        - $ref: "#/components/parameters/topicId"
+      responses:
+        "200":
+          description: トピック
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyInputTopicResponse"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: patchDailyInputTopic
+      summary: トピック更新
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+        - $ref: "#/components/parameters/topicId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDailyInputTopicRequest"
+      responses:
+        "200":
+          description: 更新したトピック
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyInputTopicResponse"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteDailyInputTopic
+      summary: トピックの無効化
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+        - $ref: "#/components/parameters/topicId"
+      responses:
+        "200":
+          description: 無効化成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/daily-input/topics/{topicId}/retry:
+    post:
+      operationId: postDailyInputTopicRetry
+      summary: 生成の再試行
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+        - $ref: "#/components/parameters/topicId"
+      responses:
+        "200":
+          description: 再試行を Queue に積んだ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/daily-input/topics/{topicId}/inputs:
+    get:
+      operationId: getDailyInputTopicInputs
+      summary: トピックの現行セット
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+        - $ref: "#/components/parameters/topicId"
+      responses:
+        "200":
+          description: 現行セット
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyInputsResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/daily-inputs:
+    get:
+      operationId: getDailyInputs
+      summary: デイリーインプット生成物一覧
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+        - name: status
+          in: query
+          required: true
+          description: unread / read / archived / saved のいずれか
+          schema:
+            $ref: "#/components/schemas/DailyInputStatus"
+        - name: topicId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ResourceId"
+      responses:
+        "200":
+          description: 生成物一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyInputsResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/daily-inputs/{inputId}/read:
+    post:
+      operationId: postDailyInputRead
+      summary: 生成物を既読にする
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+        - $ref: "#/components/parameters/inputId"
+      responses:
+        "200":
+          description: 既読にした生成物
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyInputResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/daily-inputs/{inputId}/save:
+    post:
+      operationId: postDailyInputSave
+      summary: 生成物を保存する
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+        - $ref: "#/components/parameters/inputId"
+      responses:
+        "200":
+          description: 保存した生成物
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyInputResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/daily-inputs/{inputId}/unsave:
+    post:
+      operationId: postDailyInputUnsave
+      summary: 生成物の保存を解除する
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/XClientApiVersion"
+        - $ref: "#/components/parameters/inputId"
+      responses:
+        "200":
+          description: 保存解除した生成物
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyInputResponse"
+        default:
+          $ref: "#/components/responses/Error"
 components:
   securitySchemes:
     session:
@@ -713,6 +935,18 @@ components:
         $ref: "#/components/schemas/ReactionStamp"
     notificationId:
       name: id
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/ResourceId"
+    topicId:
+      name: topicId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/ResourceId"
+    inputId:
+      name: inputId
       in: path
       required: true
       schema:
@@ -1347,3 +1581,157 @@ components:
       properties:
         enabled:
           type: boolean
+
+    DailyInputStatus:
+      type: string
+      enum:
+        - unread
+        - read
+        - archived
+        - saved
+
+    DailyInputTopic:
+      type: object
+      required:
+        - id
+        - title
+        - content
+        - enabled
+        - currentCount
+        - lockedToday
+        - canRetry
+        - generationInProgress
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: "#/components/schemas/ResourceId"
+        title:
+          type: string
+        content:
+          type: string
+        enabled:
+          type: boolean
+        currentCount:
+          type: integer
+          minimum: 0
+          description: トピック詳細セット件数（未読・既読・詳細に残る保存済み）
+        lockedToday:
+          type: boolean
+        canRetry:
+          type: boolean
+          description: いま再試行 API を呼べるとき true（generation_needs_retry かつ生成中でない）
+        generationInProgress:
+          type: boolean
+          description: Queue で生成処理が実行中のとき true
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+        updatedAt:
+          $ref: "#/components/schemas/Timestamp"
+
+    DailyInputTopicResponse:
+      type: object
+      required:
+        - topic
+      properties:
+        topic:
+          $ref: "#/components/schemas/DailyInputTopic"
+
+    DailyInputTopicsResponse:
+      type: object
+      required:
+        - topics
+      properties:
+        topics:
+          type: array
+          items:
+            $ref: "#/components/schemas/DailyInputTopic"
+
+    CreateDailyInputTopicRequest:
+      type: object
+      required:
+        - title
+        - content
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        content:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    UpdateDailyInputTopicRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        content:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    DailyInput:
+      type: object
+      required:
+        - id
+        - topicId
+        - topicTitle
+        - title
+        - body
+        - status
+        - readAt
+        - savedAt
+        - archivedAt
+        - createdAt
+      properties:
+        id:
+          $ref: "#/components/schemas/ResourceId"
+        topicId:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ResourceId"
+        topicTitle:
+          nullable: true
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        status:
+          $ref: "#/components/schemas/DailyInputStatus"
+        readAt:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Timestamp"
+        savedAt:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Timestamp"
+        archivedAt:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Timestamp"
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+
+    DailyInputResponse:
+      type: object
+      required:
+        - input
+      properties:
+        input:
+          $ref: "#/components/schemas/DailyInput"
+
+    DailyInputsResponse:
+      type: object
+      required:
+        - inputs
+      properties:
+        inputs:
+          type: array
+          items:
+            $ref: "#/components/schemas/DailyInput"

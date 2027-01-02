@@ -159,7 +159,7 @@ jobs:
         run: |
           set -euo pipefail
           log_file="$(mktemp)"
-          pnpm run deploy:preview | tee "$log_file"
+          pnpm run deploy:preview 2>&1 | tee "$log_file"
           preview_url="$(grep -Eo 'https://shared-study-logger-preview\.[^[:space:]]+\.workers\.dev' "$log_file" | tail -n 1)"
           if [[ -z "$preview_url" ]]; then
             echo "Failed to read preview URL from cf deploy output."

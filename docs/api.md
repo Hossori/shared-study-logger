@@ -25,6 +25,17 @@
 | POST | `/api/push/subscribe` | 必要 | Push購読情報の登録（upsert）。`endpoint` は許可した Push Service の https のみ。他人所有の endpoint は 409 `endpoint_taken` |
 | DELETE | `/api/push/subscribe` | 必要 | Push購読の解除 |
 | GET | `/api/notifications` | 必要 | 有効なアプリ内通知一覧（全ユーザー。本文の `[label](https://...)` はクライアントでリンク化） |
+| GET | `/api/daily-input/topics` | 必要 | 有効トピック一覧（`currentCount` は詳細セット件数、`lockedToday` / `canRetry`（今押せる再試行） / `generationInProgress`） |
+| GET | `/api/daily-input/topics/:topicId` | 必要 | 自分のトピック（無効化済みを含む。`canRetry` は生成中は false）。他人は 404 |
+| POST | `/api/daily-input/topics` | 必要 | トピック作成。生成は Queue。有効件数上限は 409 `topic_limit_reached` |
+| PATCH | `/api/daily-input/topics/:topicId` | 必要 | 自分の有効トピックのトピック名・内容更新。他人・無効は 404 |
+| DELETE | `/api/daily-input/topics/:topicId` | 必要 | 無効化。`saved` 以外の生成物を削除し、保存済みは残す |
+| POST | `/api/daily-input/topics/:topicId/retry` | 必要 | `generation_needs_retry` があり生成中でないときだけ Queue に積む。生成中は 409 `generation_in_progress`。不可は 409 `not_retryable`。enqueue 失敗は 503 |
+| GET | `/api/daily-input/topics/:topicId/inputs` | 必要 | トピック詳細セット（未読・既読・詳細に残る保存済み） |
+| GET | `/api/daily-inputs` | 必要 | 自分の生成物一覧。必須 `status=unread\|read\|archived\|saved`、任意 `topicId` |
+| POST | `/api/daily-inputs/:inputId/read` | 必要 | 未読を既読にする。詳細に残す。状態不正は 409 `invalid_status` |
+| POST | `/api/daily-inputs/:inputId/save` | 必要 | `unread` / `read` / `archived` から保存。状態不正は 409 `invalid_status` |
+| POST | `/api/daily-inputs/:inputId/unsave` | 必要 | 保存解除。詳細に残る保存済みは既読で詳細へ、それ以外はアーカイブへ |
 | GET | `/api/admin/users` | 必要+ADMIN | 全ユーザー一覧（email 含む） |
 | POST | `/api/admin/users` | 必要+ADMIN | ユーザー作成（`{ email, password, displayName }`。role は USER 固定） |
 | GET | `/api/admin/groups` | 必要+ADMIN | 全グループ一覧（所属不問。各グループに `members` を含む） |
@@ -38,7 +49,7 @@
 
 ## requireAuth の適用箇所
 
-認証必須の適用箇所: `src/worker/index.ts` で `/api/groups/*` 全体に `requireAuth` を一括適用し、
+認証必須の適用箇所: `src/worker/index.ts` で `/api/groups/*` 全体と `/api/daily-input/topics`・`/api/daily-input/topics/*`・`/api/daily-inputs`・`/api/daily-inputs/*` に `requireAuth` を一括適用し、
 `/api/auth/logout`・`/me`・`PATCH /me`・`PATCH /preferences`・`POST /password`、`/api/users/:userId`、
 `/api/push/subscribe`、`/api/notifications`、`/api/admin/users`、`/api/admin/groups`、
 `/api/admin/notifications` は各ルートファイル内で
@@ -51,6 +62,10 @@
 新しいエンドポイントを追加する際はどちらの方式にするか `index.ts` を確認すること。
 
 成功ボディは `shared/schemas.ts` のレスポンススキーマと一致する。`createdAt` / `updatedAt` / `studyDatetime` は ISO 8601（`toISOString()`）。成功 JSON の検証方針は [design-decisions.md](design-decisions.md) の Orval 節を参照。
+
+## デイリーインプット API
+
+生成専用の公開 API は無い。作成・再試行は Queue に積むところまで。他人の ID は 404。トピック名・内容の OAS `maxLength` はコードポイント上限。画面の文字数上限（トピック名 40、内容 500）は `shared/schemas.ts` の overlay。文字数・生成の契約は [features/daily-input.md](features/daily-input.md)。
 
 ## クライアントAPI版
 

@@ -512,6 +512,133 @@ export type UpdateInAppNotificationRequest = zod.input<
 export type UpdateInAppNotificationRequestOutput = zod.output<
   typeof UpdateInAppNotificationRequest
 >;
+
+export const DailyInputStatus = zod.enum([
+  "unread",
+  "read",
+  "archived",
+  "saved",
+]);
+
+export type DailyInputStatus = zod.input<typeof DailyInputStatus>;
+export type DailyInputStatusOutput = zod.output<typeof DailyInputStatus>;
+
+export const dailyInputTopicCurrentCountMin = 0;
+
+export const DailyInputTopic = zod.object({
+  id: ResourceId,
+  title: zod.string(),
+  content: zod.string(),
+  enabled: zod.boolean(),
+  currentCount: zod
+    .int()
+    .min(dailyInputTopicCurrentCountMin)
+    .describe("トピック詳細セット件数（未読・既読・詳細に残る保存済み）"),
+  lockedToday: zod.boolean(),
+  canRetry: zod
+    .boolean()
+    .describe(
+      "いま再試行 API を呼べるとき true（generation_needs_retry かつ生成中でない）",
+    ),
+  generationInProgress: zod
+    .boolean()
+    .describe("Queue で生成処理が実行中のとき true"),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+
+export type DailyInputTopic = zod.input<typeof DailyInputTopic>;
+export type DailyInputTopicOutput = zod.output<typeof DailyInputTopic>;
+
+export const DailyInputTopicResponse = zod.object({
+  topic: DailyInputTopic,
+});
+
+export type DailyInputTopicResponse = zod.input<typeof DailyInputTopicResponse>;
+export type DailyInputTopicResponseOutput = zod.output<
+  typeof DailyInputTopicResponse
+>;
+
+export const DailyInputTopicsResponse = zod.object({
+  topics: zod.array(DailyInputTopic),
+});
+
+export type DailyInputTopicsResponse = zod.input<
+  typeof DailyInputTopicsResponse
+>;
+export type DailyInputTopicsResponseOutput = zod.output<
+  typeof DailyInputTopicsResponse
+>;
+
+export const createDailyInputTopicRequestTitleMax = 160;
+
+export const createDailyInputTopicRequestContentMax = 2000;
+
+export const CreateDailyInputTopicRequest = zod.object({
+  title: zod.string().min(1).max(createDailyInputTopicRequestTitleMax),
+  content: zod.string().min(1).max(createDailyInputTopicRequestContentMax),
+});
+
+export type CreateDailyInputTopicRequest = zod.input<
+  typeof CreateDailyInputTopicRequest
+>;
+export type CreateDailyInputTopicRequestOutput = zod.output<
+  typeof CreateDailyInputTopicRequest
+>;
+
+export const updateDailyInputTopicRequestTitleMax = 160;
+
+export const updateDailyInputTopicRequestContentMax = 2000;
+
+export const UpdateDailyInputTopicRequest = zod.object({
+  title: zod
+    .string()
+    .min(1)
+    .max(updateDailyInputTopicRequestTitleMax)
+    .optional(),
+  content: zod
+    .string()
+    .min(1)
+    .max(updateDailyInputTopicRequestContentMax)
+    .optional(),
+});
+
+export type UpdateDailyInputTopicRequest = zod.input<
+  typeof UpdateDailyInputTopicRequest
+>;
+export type UpdateDailyInputTopicRequestOutput = zod.output<
+  typeof UpdateDailyInputTopicRequest
+>;
+
+export const DailyInput = zod.object({
+  id: ResourceId,
+  topicId: zod.union([ResourceId, zod.null()]),
+  topicTitle: zod.string().nullable(),
+  title: zod.string(),
+  body: zod.string(),
+  status: DailyInputStatus,
+  readAt: zod.union([Timestamp, zod.null()]),
+  savedAt: zod.union([Timestamp, zod.null()]),
+  archivedAt: zod.union([Timestamp, zod.null()]),
+  createdAt: Timestamp,
+});
+
+export type DailyInput = zod.input<typeof DailyInput>;
+export type DailyInputOutput = zod.output<typeof DailyInput>;
+
+export const DailyInputResponse = zod.object({
+  input: DailyInput,
+});
+
+export type DailyInputResponse = zod.input<typeof DailyInputResponse>;
+export type DailyInputResponseOutput = zod.output<typeof DailyInputResponse>;
+
+export const DailyInputsResponse = zod.object({
+  inputs: zod.array(DailyInput),
+});
+
+export type DailyInputsResponse = zod.input<typeof DailyInputsResponse>;
+export type DailyInputsResponseOutput = zod.output<typeof DailyInputsResponse>;
 /**
  * @summary ヘルス
  */
@@ -1178,3 +1305,244 @@ export const DeleteAdminNotificationHeader = zod.object({
 });
 
 export const DeleteAdminNotificationResponse = OkResponse;
+
+/**
+ * @summary 有効なデイリーインプットトピック一覧
+ */
+export const getDailyInputTopicsHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const GetDailyInputTopicsHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(getDailyInputTopicsHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const GetDailyInputTopicsResponse = DailyInputTopicsResponse;
+
+/**
+ * @summary トピック作成
+ */
+export const postDailyInputTopicHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const PostDailyInputTopicHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(postDailyInputTopicHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const PostDailyInputTopicBody = CreateDailyInputTopicRequest;
+
+export const PostDailyInputTopicResponse = DailyInputTopicResponse;
+
+/**
+ * @summary トピック取得
+ */
+export const GetDailyInputTopicParams = zod.object({
+  topicId: zod.uuid(),
+});
+
+export const getDailyInputTopicHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const GetDailyInputTopicHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(getDailyInputTopicHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const GetDailyInputTopicResponse = DailyInputTopicResponse;
+
+/**
+ * @summary トピック更新
+ */
+export const PatchDailyInputTopicParams = zod.object({
+  topicId: zod.uuid(),
+});
+
+export const patchDailyInputTopicHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const PatchDailyInputTopicHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(patchDailyInputTopicHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const PatchDailyInputTopicBody = UpdateDailyInputTopicRequest;
+
+export const PatchDailyInputTopicResponse = DailyInputTopicResponse;
+
+/**
+ * @summary トピックの無効化
+ */
+export const DeleteDailyInputTopicParams = zod.object({
+  topicId: zod.uuid(),
+});
+
+export const deleteDailyInputTopicHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const DeleteDailyInputTopicHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(deleteDailyInputTopicHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const DeleteDailyInputTopicResponse = OkResponse;
+
+/**
+ * @summary 生成の再試行
+ */
+export const PostDailyInputTopicRetryParams = zod.object({
+  topicId: zod.uuid(),
+});
+
+export const postDailyInputTopicRetryHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const PostDailyInputTopicRetryHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(postDailyInputTopicRetryHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const PostDailyInputTopicRetryResponse = OkResponse;
+
+/**
+ * @summary トピックの現行セット
+ */
+export const GetDailyInputTopicInputsParams = zod.object({
+  topicId: zod.uuid(),
+});
+
+export const getDailyInputTopicInputsHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const GetDailyInputTopicInputsHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(getDailyInputTopicInputsHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const GetDailyInputTopicInputsResponse = DailyInputsResponse;
+
+/**
+ * @summary デイリーインプット生成物一覧
+ */
+export const GetDailyInputsQueryParams = zod.object({
+  status: zod
+    .enum(["unread", "read", "archived", "saved"])
+    .describe("unread / read / archived / saved のいずれか"),
+  topicId: zod.uuid().optional(),
+});
+
+export const getDailyInputsHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const GetDailyInputsHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(getDailyInputsHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const GetDailyInputsResponse = DailyInputsResponse;
+
+/**
+ * @summary 生成物を既読にする
+ */
+export const PostDailyInputReadParams = zod.object({
+  inputId: zod.uuid(),
+});
+
+export const postDailyInputReadHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const PostDailyInputReadHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(postDailyInputReadHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const PostDailyInputReadResponse = DailyInputResponse;
+
+/**
+ * @summary 生成物を保存する
+ */
+export const PostDailyInputSaveParams = zod.object({
+  inputId: zod.uuid(),
+});
+
+export const postDailyInputSaveHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const PostDailyInputSaveHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(postDailyInputSaveHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const PostDailyInputSaveResponse = DailyInputResponse;
+
+/**
+ * @summary 生成物の保存を解除する
+ */
+export const PostDailyInputUnsaveParams = zod.object({
+  inputId: zod.uuid(),
+});
+
+export const postDailyInputUnsaveHeaderXClientApiVersionRegExp = new RegExp(
+  "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+);
+
+export const PostDailyInputUnsaveHeader = zod.object({
+  "X-Client-Api-Version": zod
+    .string()
+    .regex(postDailyInputUnsaveHeaderXClientApiVersionRegExp)
+    .describe(
+      "クライアント API 版。info.version および CLIENT_API_VERSION と同じ major.minor.patch。",
+    ),
+});
+
+export const PostDailyInputUnsaveResponse = DailyInputResponse;
