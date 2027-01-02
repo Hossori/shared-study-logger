@@ -27,7 +27,32 @@ describe("buildDailyInputGenerationMessages", () => {
 });
 
 describe("parseDailyInputQueueMessage", () => {
-  it("accepts dailyPrep only when true", () => {
+  it("accepts fromDailySchedule only when true", () => {
+    expect(
+      parseDailyInputQueueMessage({
+        topicId: "t",
+        userId: "u",
+        jstDate: "2026-01-01",
+        fromDailySchedule: true,
+      }),
+    ).toEqual({
+      topicId: "t",
+      userId: "u",
+      jstDate: "2026-01-01",
+      fromDailySchedule: true,
+    });
+    expect(
+      parseDailyInputQueueMessage({
+        topicId: "t",
+        userId: "u",
+        jstDate: "2026-01-01",
+        fromDailySchedule: false,
+      }),
+    ).toEqual({
+      topicId: "t",
+      userId: "u",
+      jstDate: "2026-01-01",
+    });
     expect(
       parseDailyInputQueueMessage({
         topicId: "t",
@@ -39,42 +64,6 @@ describe("parseDailyInputQueueMessage", () => {
       topicId: "t",
       userId: "u",
       jstDate: "2026-01-01",
-      dailyPrep: true,
-    });
-    expect(
-      parseDailyInputQueueMessage({
-        topicId: "t",
-        userId: "u",
-        jstDate: "2026-01-01",
-        dailyPrep: false,
-      }),
-    ).toEqual({
-      topicId: "t",
-      userId: "u",
-      jstDate: "2026-01-01",
-    });
-    expect(
-      parseDailyInputQueueMessage({
-        topicId: "t",
-        userId: "u",
-        jstDate: "2026-01-01",
-        prepOnly: true,
-      }),
-    ).toBeNull();
-    expect(
-      parseDailyInputQueueMessage({
-        topicId: "t",
-        userId: "u",
-        jstDate: "2026-01-01",
-        dailyPrep: true,
-        prepOnly: true,
-      }),
-    ).toEqual({
-      topicId: "t",
-      userId: "u",
-      jstDate: "2026-01-01",
-      dailyPrep: true,
-      prepOnly: true,
     });
   });
 });

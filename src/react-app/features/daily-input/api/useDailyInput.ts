@@ -24,8 +24,7 @@ import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
 
 export const dailyInputQueryKeys = {
   all: ["daily-input"] as const,
-  topics: (includeDisabledWithSaved?: boolean) =>
-    ["daily-input", "topics", includeDisabledWithSaved ?? false] as const,
+  topics: () => ["daily-input", "topics"] as const,
   topic: (topicId: string) => ["daily-input", "topic", topicId] as const,
   topicInputs: (topicId: string) =>
     ["daily-input", "topic-inputs", topicId] as const,
@@ -47,15 +46,12 @@ type RefetchInterval<T> =
     ) => number | false | undefined);
 
 export function useDailyInputTopicsQuery(options?: {
-  includeDisabledWithSaved?: boolean;
   refetchInterval?: RefetchInterval<DailyInputTopicsResponse>;
 }) {
-  const includeDisabledWithSaved = options?.includeDisabledWithSaved ?? false;
-  const query = includeDisabledWithSaved ? "?includeDisabledWithSaved=1" : "";
   return useQuery({
-    queryKey: dailyInputQueryKeys.topics(includeDisabledWithSaved),
+    queryKey: dailyInputQueryKeys.topics(),
     queryFn: () =>
-      apiGet(`/api/daily-input/topics${query}`, DailyInputTopicsResponseSchema),
+      apiGet("/api/daily-input/topics", DailyInputTopicsResponseSchema),
     refetchInterval: options?.refetchInterval,
   });
 }

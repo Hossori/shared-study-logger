@@ -1,4 +1,10 @@
 import type { DailyInput } from "@shared/schemas";
+import {
+  canMarkDailyInputRead,
+  canSaveDailyInput,
+  canUnsaveDailyInput,
+  type DailyInputLifecycleStatus,
+} from "@shared/daily-input-lifecycle";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -13,8 +19,6 @@ import InputBody from "./InputBody";
 interface InputCardProps {
   input: DailyInput;
   pending?: boolean;
-  readDisabled?: boolean;
-  showSavedLabel?: boolean;
   onRead?: () => void;
   onSave?: () => void;
   onUnsave?: () => void;
@@ -23,12 +27,16 @@ interface InputCardProps {
 export default function InputCard({
   input,
   pending = false,
-  readDisabled = false,
-  showSavedLabel = false,
   onRead,
   onSave,
   onUnsave,
 }: InputCardProps) {
+  const status = input.status as DailyInputLifecycleStatus;
+  const showRead =
+    onRead != null && (canMarkDailyInputRead(status) || status === "read");
+  const showSave = onSave != null && canSaveDailyInput(status);
+  const showUnsave = onUnsave != null && canUnsaveDailyInput(status);
+
   return (
     <Card>
       <CardHeader>
@@ -37,30 +45,30 @@ export default function InputCard({
       <CardContent>
         <InputBody body={input.body} />
       </CardContent>
-      {onRead || onSave || onUnsave ? (
+      {showRead || showSave || showUnsave ? (
         <CardFooter className="flex flex-wrap gap-2">
-          {onRead ? (
+          {showRead ? (
             <Button
               type="button"
               variant="outline"
-              disabled={pending || readDisabled}
+              disabled={pending || !canMarkDailyInputRead(status)}
               onClick={onRead}
             >
               {pending ? <Spinner data-icon="inline-start" /> : null}
-              {showSavedLabel
+              {status === "saved"
                 ? "保存済み"
-                : readDisabled
-                  ? "既読"
-                  : "既読にする"}
+                : canMarkDailyInputRead(status)
+                  ? "既読にする"
+                  : "既読"}
             </Button>
           ) : null}
-          {onSave ? (
+          {showSave ? (
             <Button type="button" disabled={pending} onClick={onSave}>
               {pending ? <Spinner data-icon="inline-start" /> : null}
               保存
             </Button>
           ) : null}
-          {onUnsave ? (
+          {showUnsave ? (
             <Button
               type="button"
               variant="outline"

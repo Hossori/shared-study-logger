@@ -6,6 +6,11 @@ import {
 } from "@shared/schemas";
 import { jsonParsed, parseResourceId } from "../lib/httpSchema";
 import {
+  canMarkDailyInputRead,
+  canSaveDailyInput,
+  canUnsaveDailyInput,
+} from "@shared/daily-input-lifecycle";
+import {
   getOwnedDailyInput,
   listDailyInputsByStatus,
   markDailyInputRead,
@@ -55,7 +60,7 @@ dailyInputsRoutes.post("/:inputId/read", async (c) => {
   if (!existing) {
     return c.json({ error: "not_found" }, 404);
   }
-  if (existing.status !== "unread") {
+  if (!canMarkDailyInputRead(existing.status as "unread" | "read" | "archived" | "saved")) {
     return c.json({ error: "invalid_status" }, 409);
   }
 
@@ -77,7 +82,7 @@ dailyInputsRoutes.post("/:inputId/save", async (c) => {
   if (!existing) {
     return c.json({ error: "not_found" }, 404);
   }
-  if (existing.status === "saved") {
+  if (!canSaveDailyInput(existing.status as "unread" | "read" | "archived" | "saved")) {
     return c.json({ error: "invalid_status" }, 409);
   }
 
@@ -99,7 +104,7 @@ dailyInputsRoutes.post("/:inputId/unsave", async (c) => {
   if (!existing) {
     return c.json({ error: "not_found" }, 404);
   }
-  if (existing.status !== "saved") {
+  if (!canUnsaveDailyInput(existing.status as "unread" | "read" | "archived" | "saved")) {
     return c.json({ error: "invalid_status" }, 409);
   }
 

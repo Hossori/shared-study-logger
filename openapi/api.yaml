@@ -680,12 +680,6 @@ paths:
         - session: []
       parameters:
         - $ref: "#/components/parameters/XClientApiVersion"
-        - name: includeDisabledWithSaved
-          in: query
-          required: false
-          schema:
-            type: string
-            enum: ["1"]
       responses:
         "200":
           description: トピック一覧
@@ -818,7 +812,7 @@ paths:
   /api/daily-inputs:
     get:
       operationId: getDailyInputs
-      summary: デイリーインプット生成物一覧（status=read は archived_at がある既読のみ）
+      summary: デイリーインプット生成物一覧
       security:
         - session: []
       parameters:
@@ -826,7 +820,7 @@ paths:
         - name: status
           in: query
           required: true
-          description: unread / saved はその status の行。read は archived_at が設定されたアーカイブ済み既読のみ
+          description: unread / read / archived / saved のいずれか
           schema:
             $ref: "#/components/schemas/DailyInputStatus"
         - name: topicId
@@ -1593,6 +1587,7 @@ components:
       enum:
         - unread
         - read
+        - archived
         - saved
 
     DailyInputTopic:

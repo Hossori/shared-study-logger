@@ -11,6 +11,9 @@ export function dailyInputErrorMessage(error: unknown): string {
       if (error.message === "not_retryable") {
         return "いまは再試行できません。";
       }
+      if (error.message === "generation_in_progress") {
+        return "生成中です。完了してから再度お試しください。";
+      }
       if (error.message === "invalid_status") {
         return "この生成物は操作できません。";
       }

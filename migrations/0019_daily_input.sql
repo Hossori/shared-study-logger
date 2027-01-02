@@ -17,8 +17,6 @@ CREATE INDEX idx_daily_input_topics_user_id_enabled
 
 -- daily_inputs.title / body: CHECK は SQLite の length()（Unicode コードポイント数。画面の文字数とは一致しないことがある）。
 -- INSERT 前にアプリは画面と同じ数え方で題名 200・本文 2000 文字まで末尾切り詰めする。
--- 1 画面の文字が length() では複数単位になりうる（旗タグ付きは 7、肌色付きキスなどは最大 10）。
--- アプリは 200 / 2000 文字まで切り詰めるため CHECK は 200×10 / 2000×10 = 2000 / 20000。
 
 CREATE TABLE daily_inputs (
   id TEXT PRIMARY KEY,
@@ -26,11 +24,20 @@ CREATE TABLE daily_inputs (
   topic_id TEXT REFERENCES daily_input_topics (id) ON DELETE SET NULL,
   title TEXT NOT NULL CHECK (length(title) <= 2000),
   body TEXT NOT NULL CHECK (length(body) <= 20000),
-  status TEXT NOT NULL CHECK (status IN ('unread', 'read', 'saved')),
+  status TEXT NOT NULL CHECK (
+    status IN ('unread', 'read', 'archived', 'saved')
+  ),
   read_at TEXT,
   saved_at TEXT,
   archived_at TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  topic_detail_visible INTEGER NOT NULL DEFAULT 1 CHECK (topic_detail_visible IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  CHECK (
+    (status = 'unread' AND archived_at IS NULL AND topic_detail_visible = 1)
+    OR (status = 'read' AND archived_at IS NULL AND topic_detail_visible = 1)
+    OR (status = 'archived' AND archived_at IS NOT NULL AND topic_detail_visible = 0)
+    OR (status = 'saved' AND topic_detail_visible IN (0, 1))
+  )
 );
 
 CREATE INDEX idx_daily_inputs_user_id_status_created_at

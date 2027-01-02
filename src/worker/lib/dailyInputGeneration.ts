@@ -1,6 +1,6 @@
 /**
  * デイリーインプットの Queue 生成・Cron・Push enqueue。
- * HTTP と Cron は AI を直接呼ばず、DAILY_INPUT_QUEUE に積む。
+ * 整理は dailyInputOrganization.ts。HTTP と Cron は AI を直接呼ばず Queue に積む。
  */
 import {
   DAILY_INPUT_PROMPT_BODY_TARGET_MAX,
@@ -10,6 +10,7 @@ import {
   validateGeneratedInputItemsContent,
 } from "@shared/daily-input";
 import type { PushQueueMessage } from "./push";
+import { processDailyInputOrganization } from "./dailyInputOrganization";
 import {
   countUnreadForTopic,
   currentJstDate,
@@ -18,12 +19,9 @@ import {
   getDailyInputTopicRow,
   hasDailyInputGenerationLock,
   insertDailyInputGenerationLock,
-  prepareTopicBeforeGeneration,
   insertGeneratedInputs,
   listTopicInputsForDuplicateCheck,
-  listTopicsNeedingDailyPrepOnly,
   listTopicsNeedingGeneration,
-  purgeExpiredArchivedInputs,
   setDailyInputGenerationNeedsRetry,
   clearDailyInputGenerationNeedsRetry,
 } from "./dailyInputDb";
@@ -42,10 +40,8 @@ export interface DailyInputQueueMessage {
   topicId: string;
   userId: string;
   jstDate: string;
-  /** 06:00 日次経由のみ true。既読のアーカイブと保存済みの詳細除去。 */
-  dailyPrep?: boolean;
-  /** 06:00 日次でロック済み（前日以前作成・当日朝の再試行完了）トピックは prep のみ。 */
-  prepOnly?: boolean;
+  /** 06:00 日次の生成メッセージのみ true（通知の出し分け）。 */
+  fromDailySchedule?: boolean;
 }
 
 export interface DailyInputAiBinding {
@@ -82,28 +78,18 @@ export function parseDailyInputQueueMessage(
     return null;
   }
   if (
-    record.dailyPrep !== undefined &&
-    typeof record.dailyPrep !== "boolean"
+    record.fromDailySchedule !== undefined &&
+    typeof record.fromDailySchedule !== "boolean"
   ) {
     return null;
   }
-  if (
-    record.prepOnly !== undefined &&
-    typeof record.prepOnly !== "boolean"
-  ) {
-    return null;
-  }
-  const dailyPrep = record.dailyPrep === true ? true : undefined;
-  const prepOnly = record.prepOnly === true ? true : undefined;
-  if (prepOnly && !dailyPrep) {
-    return null;
-  }
+  const fromDailySchedule =
+    record.fromDailySchedule === true ? true : undefined;
   return {
     topicId: record.topicId,
     userId: record.userId,
     jstDate: record.jstDate,
-    ...(dailyPrep ? { dailyPrep } : {}),
-    ...(prepOnly ? { prepOnly } : {}),
+    ...(fromDailySchedule ? { fromDailySchedule } : {}),
   };
 }
 
@@ -208,6 +194,7 @@ async function enqueueDailyInputPush(
     topicId: string;
     topicTitle: string;
     jstDate: string;
+    body: string;
   },
 ): Promise<void> {
   if (!env.PUSH_QUEUE) {
@@ -219,7 +206,7 @@ async function enqueueDailyInputPush(
     userId: input.userId,
     notification: {
       title: "デイリーインプット",
-      body: input.topicTitle,
+      body: input.body,
       tag,
       data: {
         url: `/daily-input/topics/${input.topicId}`,
@@ -276,17 +263,8 @@ export async function processDailyInputQueueMessage(
     return "ack";
   }
 
-  if (message.prepOnly === true && message.dailyPrep === true) {
-    await prepareTopicBeforeGeneration(env.DB, topic.id, message.jstDate);
-    return "ack";
-  }
-
   if (await hasDailyInputGenerationLock(env.DB, topic.id, message.jstDate)) {
     return "ack";
-  }
-
-  if (message.dailyPrep === true) {
-    await prepareTopicBeforeGeneration(env.DB, topic.id, message.jstDate);
   }
 
   const unreadCount = await countUnreadForTopic(env.DB, topic.id);
@@ -324,6 +302,15 @@ export async function processDailyInputQueueMessage(
 
   if (content === null) {
     await setDailyInputGenerationNeedsRetry(env.DB, topic.id, true);
+    if (message.fromDailySchedule) {
+      await enqueueDailyInputPush(env, {
+        userId: topic.user_id,
+        topicId: topic.id,
+        topicTitle: topic.title,
+        jstDate: message.jstDate,
+        body: `${topic.title}の生成に失敗しました`,
+      });
+    }
     return "ack";
   }
 
@@ -334,6 +321,15 @@ export async function processDailyInputQueueMessage(
 
   if (savable.length === 0) {
     await setDailyInputGenerationNeedsRetry(env.DB, topic.id, true);
+    if (message.fromDailySchedule) {
+      await enqueueDailyInputPush(env, {
+        userId: topic.user_id,
+        topicId: topic.id,
+        topicTitle: topic.title,
+        jstDate: message.jstDate,
+        body: `${topic.title}の生成に失敗しました`,
+      });
+    }
     return "ack";
   }
 
@@ -345,6 +341,15 @@ export async function processDailyInputQueueMessage(
 
   if (savable.length < neededCount) {
     await setDailyInputGenerationNeedsRetry(env.DB, topic.id, true);
+    if (message.fromDailySchedule) {
+      await enqueueDailyInputPush(env, {
+        userId: topic.user_id,
+        topicId: topic.id,
+        topicTitle: topic.title,
+        jstDate: message.jstDate,
+        body: topic.title,
+      });
+    }
     return "ack";
   }
 
@@ -355,6 +360,7 @@ export async function processDailyInputQueueMessage(
     topicId: topic.id,
     topicTitle: topic.title,
     jstDate: message.jstDate,
+    body: topic.title,
   });
   return "ack";
 }
@@ -400,35 +406,24 @@ export async function processDailyInputSchedule(
   env: Env,
   now: Date = new Date(),
 ): Promise<void> {
-  await purgeExpiredArchivedInputs(env.DB, now);
+  await processDailyInputOrganization(env, now);
 
   const jstDate = currentJstDate(now);
-  const prepOnlyTopics = await listTopicsNeedingDailyPrepOnly(env.DB, jstDate);
   const topics = await listTopicsNeedingGeneration(env.DB, jstDate);
-  const batch = [
-    ...prepOnlyTopics.map((topic) => ({
-      body: {
-        topicId: topic.topicId,
-        userId: topic.userId,
-        jstDate,
-        dailyPrep: true,
-        prepOnly: true,
-      } satisfies DailyInputQueueMessage,
-    })),
-    ...topics.map((topic) => ({
-      body: {
-        topicId: topic.topicId,
-        userId: topic.userId,
-        jstDate,
-        dailyPrep: true,
-      } satisfies DailyInputQueueMessage,
-    })),
-  ];
-  if (batch.length === 0) {
+  if (topics.length === 0) {
     return;
   }
 
-  await env.DAILY_INPUT_QUEUE.sendBatch(batch);
+  await env.DAILY_INPUT_QUEUE.sendBatch(
+    topics.map((topic) => ({
+      body: {
+        topicId: topic.topicId,
+        userId: topic.userId,
+        jstDate,
+        fromDailySchedule: true,
+      } satisfies DailyInputQueueMessage,
+    })),
+  );
 }
 
 export function isDailyInputQueueName(queueName: string): boolean {

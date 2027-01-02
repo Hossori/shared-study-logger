@@ -110,18 +110,7 @@ export default function DailyInputTopicDetail({
     );
   }
 
-  if (!topic.enabled) {
-    return (
-      <div className="space-y-4">
-        <p className="text-muted-foreground text-sm">
-          このトピックは無効化されています。
-        </p>
-        <Link to="/daily-input" className="text-primary text-sm underline">
-          トピック一覧へ
-        </Link>
-      </div>
-    );
-  }
+  const disabledTopic = !topic.enabled;
 
   const unreadCount = inputs.filter(
     (input) => input.status === "unread",
@@ -143,7 +132,14 @@ export default function DailyInputTopicDetail({
         >
           ← トピック一覧
         </Link>
-        <h1 className="text-2xl font-bold">{topic.title}</h1>
+        <h1 className="text-2xl font-bold">
+          {disabledTopic ? "削除済みトピック" : topic.title}
+        </h1>
+        {disabledTopic ? (
+          <p className="text-muted-foreground text-sm">
+            トピック名: {topic.title}
+          </p>
+        ) : null}
         <p className="text-muted-foreground text-sm whitespace-pre-wrap">
           {topic.content}
         </p>
@@ -154,7 +150,7 @@ export default function DailyInputTopicDetail({
           現行 {topic.currentCount} 件
           {topic.lockedToday ? " · 本日の生成は完了しています" : ""}
         </p>
-        {topic.canRetry ? (
+        {!disabledTopic && topic.canRetry ? (
           <Button
             type="button"
             variant="outline"
@@ -187,15 +183,13 @@ export default function DailyInputTopicDetail({
               key={input.id}
               input={input}
               pending={pendingId === input.id}
-              readDisabled={input.status !== "unread"}
-              showSavedLabel={input.status === "saved"}
-              onRead={() => {
-                if (input.status === "unread") {
-                  void readMutation.mutateAsync(input.id);
-                }
-              }}
+              onRead={
+                input.status === "unread" && !disabledTopic
+                  ? () => void readMutation.mutateAsync(input.id)
+                  : undefined
+              }
               onSave={
-                input.status === "saved"
+                disabledTopic || input.status === "saved"
                   ? undefined
                   : () => void saveMutation.mutateAsync(input.id)
               }

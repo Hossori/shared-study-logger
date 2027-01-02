@@ -12,7 +12,6 @@ import MyPage from "@/pages/MyPage";
 import NotFoundPage from "@/pages/NotFoundPage";
 import SettingsPage from "@/pages/SettingsPage";
 import DailyInputArchivePage from "@/pages/DailyInputArchivePage";
-import DailyInputSavedDetailPage from "@/pages/DailyInputSavedDetailPage";
 import DailyInputSavedPage from "@/pages/DailyInputSavedPage";
 import DailyInputTopicDetailPage from "@/pages/DailyInputTopicDetailPage";
 import DailyInputTopicsPage from "@/pages/DailyInputTopicsPage";
@@ -36,10 +35,6 @@ export const router = createBrowserRouter([
         element: <DailyInputTopicDetailPage />,
       },
       { path: "/daily-input/saved", element: <DailyInputSavedPage /> },
-      {
-        path: "/daily-input/saved/:topicId",
-        element: <DailyInputSavedDetailPage />,
-      },
       { path: "/daily-input/archive", element: <DailyInputArchivePage /> },
       {
         element: <AdminRoute />,

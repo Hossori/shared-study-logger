@@ -8,6 +8,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import ErrorMessage from "@/components/ui/ErrorMessage";
 import { Link } from "react-router";
+import { resolveDailyInputTopicTitle } from "@shared/daily-input-lifecycle";
 import InputBody from "./InputBody";
 import { archiveDeletionLabel } from "./archiveRetentionLabel";
 import {
@@ -19,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
 export default function DailyInputArchive() {
-  const archiveQuery = useDailyInputsQuery("read");
+  const archiveQuery = useDailyInputsQuery("archived");
   const saveMutation = useSaveDailyInputMutation();
   const inputs = archiveQuery.data?.inputs ?? [];
 
@@ -46,7 +47,7 @@ export default function DailyInputArchive() {
           <EmptyHeader>
             <EmptyTitle>アーカイブは空です</EmptyTitle>
             <EmptyDescription>
-              既読の生成物は次の生成後にここへ移ります。
+              毎日 06:00 の整理で既読がここへ移ります。
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -75,7 +76,7 @@ function ArchiveRow({
   pending: boolean;
   onSave: () => void;
 }) {
-  const topicName = input.topicTitle ?? "（トピック不明）";
+  const topicName = resolveDailyInputTopicTitle(input.topicTitle);
   return (
     <li className="space-y-3 rounded-xl border p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">

@@ -513,7 +513,12 @@ export type UpdateInAppNotificationRequestOutput = zod.output<
   typeof UpdateInAppNotificationRequest
 >;
 
-export const DailyInputStatus = zod.enum(["unread", "read", "saved"]);
+export const DailyInputStatus = zod.enum([
+  "unread",
+  "read",
+  "archived",
+  "saved",
+]);
 
 export type DailyInputStatus = zod.input<typeof DailyInputStatus>;
 export type DailyInputStatusOutput = zod.output<typeof DailyInputStatus>;
@@ -1297,10 +1302,6 @@ export const DeleteAdminNotificationResponse = OkResponse;
 /**
  * @summary 有効なデイリーインプットトピック一覧
  */
-export const GetDailyInputTopicsQueryParams = zod.object({
-  includeDisabledWithSaved: zod.enum(["1"]).optional(),
-});
-
 export const getDailyInputTopicsHeaderXClientApiVersionRegExp = new RegExp(
   "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
 );
@@ -1449,14 +1450,12 @@ export const GetDailyInputTopicInputsHeader = zod.object({
 export const GetDailyInputTopicInputsResponse = DailyInputsResponse;
 
 /**
- * @summary デイリーインプット生成物一覧（status=read は archived_at がある既読のみ）
+ * @summary デイリーインプット生成物一覧
  */
 export const GetDailyInputsQueryParams = zod.object({
   status: zod
-    .enum(["unread", "read", "saved"])
-    .describe(
-      "unread / saved はその status の行。read は archived_at が設定されたアーカイブ済み既読のみ",
-    ),
+    .enum(["unread", "read", "archived", "saved"])
+    .describe("unread / read / archived / saved のいずれか"),
   topicId: zod.uuid().optional(),
 });
 

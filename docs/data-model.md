@@ -96,7 +96,7 @@ erDiagram
     string topic_id FK "NULL可。ON DELETE SET NULL"
     string title
     string body
-    string status "unread / read / saved"
+    string status "unread / read / archived / saved"
     string read_at "NULL可"
     string saved_at "NULL可"
     string archived_at "NULL可"

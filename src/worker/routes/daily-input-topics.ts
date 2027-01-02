@@ -15,12 +15,14 @@ import {
   disableDailyInputTopicAndPurgeVisibleInputs,
   getDailyInputTopicForUser,
   getEnabledDailyInputTopicForUser,
+  getOwnedDailyInputTopic,
   getOwnedEnabledDailyInputTopic,
   getTopicGenerationState,
   listCurrentInputsForTopic,
   setDailyInputGenerationNeedsRetry,
-  listDailyInputTopicsForSaved,
   listEnabledDailyInputTopics,
+  isDailyInputTopicGenerationInProgress,
+  isDailyInputTopicRetryAllowed,
   DAILY_INPUT_ENABLED_TOPIC_LIMIT,
   toDailyInputTopic,
   updateDailyInputTopic,
@@ -42,12 +44,7 @@ export const dailyInputTopicsRoutes = new Hono<{
 dailyInputTopicsRoutes.get("/", async (c) => {
   const user = c.get("user");
   const jstDate = currentJstDate();
-  const includeDisabledWithSaved =
-    c.req.query("includeDisabledWithSaved") === "1";
-
-  const topics = includeDisabledWithSaved
-    ? await listDailyInputTopicsForSaved(c.env.DB, user.id, jstDate)
-    : await listEnabledDailyInputTopics(c.env.DB, user.id, jstDate);
+  const topics = await listEnabledDailyInputTopics(c.env.DB, user.id, jstDate);
 
   return jsonParsed(c, DailyInputTopicsResponseSchema, { topics });
 });
@@ -78,7 +75,7 @@ dailyInputTopicsRoutes.get("/:topicId/inputs", async (c) => {
     return c.json({ error: "invalid_request" }, 400);
   }
 
-  const row = await getOwnedEnabledDailyInputTopic(c.env.DB, user.id, topicId);
+  const row = await getOwnedDailyInputTopic(c.env.DB, user.id, topicId);
   if (!row) {
     return c.json({ error: "not_found" }, 404);
   }
@@ -139,8 +136,10 @@ dailyInputTopicsRoutes.post("/:topicId/retry", async (c) => {
   }
 
   const jstDate = currentJstDate();
-  const state = await getTopicGenerationState(c.env.DB, topicId, jstDate);
-  if (!state.retryAllowed) {
+  if (await isDailyInputTopicGenerationInProgress(c.env.DB, row, jstDate)) {
+    return c.json({ error: "generation_in_progress" }, 409);
+  }
+  if (!isDailyInputTopicRetryAllowed(row)) {
     return c.json({ error: "not_retryable" }, 409);
   }
 
