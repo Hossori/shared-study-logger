@@ -161,7 +161,7 @@ pnpm dev
 
 D1・KV・Queueのバインディング（`DB` / `SESSIONS` / `PUSH_QUEUE`）は `cloudflare.config.ts`
 で設定済みのため、環境変数としての追加設定は不要です。
-`VAPID_*` 3つは `cloudflare.config.ts` で `bindings.secret()` として宣言し、値は上表のとおりローカルでは `.dev.vars`、preview／本番では `cf workers secrets update` で渡します。
+`VAPID_*` 3つは `cloudflare.config.ts` の本番・テストで `bindings.secret()` として宣言し、値は上表のとおりローカルでは `.dev.vars`、本番では `cf workers secrets update` で渡します。preview は Queue 未接続で Web Push を送らないため、これらのシークレットは宣言しません。
 
 ## ビルド・検証
 
@@ -294,7 +294,6 @@ Queue は未接続のため Web Push は送らない。
 3. Environment `preview` に `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` を設定する
 4. トークンは対象アカウントに限定し、Worker デプロイには Workers Scripts: Edit、
    D1 適用には D1 Edit を付与する
-5. VAPID は `pnpm exec cf workers secrets update <NAME> --worker shared-study-logger-preview --mode preview` で preview Worker にだけ入れる
 
 #### 手動デプロイ
 

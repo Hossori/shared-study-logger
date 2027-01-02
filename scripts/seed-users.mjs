@@ -7,7 +7,7 @@
  * グループメンバーシップ・学習記録（2つ目のグループに61件: 偶数indexはテストユーザー投稿、
  * 奇数indexは管理者投稿 → test=30 / admin=31）を投入する。
  *
- * パスワードはWeb CryptoのPBKDF2（SHA-256, 600,000 iterations, 32byte導出）で
+ * パスワードはWeb CryptoのPBKDF2（SHA-256, 100,000 iterations, 32byte導出）で
  * ハッシュ化する。これは `src/worker/lib/auth.ts`（backend-auth）で実装される
  * ログイン検証ロジックと同一アルゴリズムを使う想定。
  *
@@ -27,7 +27,7 @@ import path from "node:path";
 
 /** 本番・ローカル D1 の UUID（`cloudflare.config.ts` の DB バインドと一致） */
 const PROD_D1_ID = "de455ad0-4b51-491f-aaab-92e456e0ed37";
-const PBKDF2_ITERATIONS = 600_000;
+const PBKDF2_ITERATIONS = 100_000;
 /** Vite plugin v2 / `vite dev` が使うローカル永続化ディレクトリ（`cf` の既定） */
 const LOCAL_PERSIST_TO = ".cloudflare/state";
 
@@ -201,13 +201,38 @@ function cfBinPath(projectRoot) {
 }
 
 function runCf(projectRoot, args) {
-  execFileSync(cfBinPath(projectRoot), args, {
+  // cf の bin は拡張子なしの JS で、Windows では直接起動できない（ENOENT）ため Node 経由で実行する
+  execFileSync(process.execPath, [cfBinPath(projectRoot), ...args], {
     stdio: "inherit",
     cwd: projectRoot,
   });
 }
 
+/**
+ * 手動実行用の案内文を返す。
+ * Windows では cmd ラッパーの文字数制限（8191文字）と改行の問題を避け、PowerShell 向けの形にする。
+ * @param {string} databaseId
+ * @param {string} outputPath
+ * @param {boolean} remote
+ * @returns {string}
+ */
+function manualCfRawHint(databaseId, outputPath, remote) {
+  const target = `${databaseId}${remote ? "" : " --local"}`;
+  if (process.platform === "win32") {
+    return `手動で実行する場合（PowerShell）: node node_modules/cf/bin/cf d1 raw ${target} --sql ([IO.File]::ReadAllText('${outputPath}'))`;
+  }
+  return `手動で実行する場合: pnpm exec cf d1 raw ${target} --sql "$(cat ${outputPath})"`;
+}
+
 function resetLocalDb(projectRoot) {
+  const cfBin = cfBinPath(projectRoot);
+  if (!existsSync(cfBin)) {
+    throw new Error(
+      `cf CLI が見つかりません: ${cfBin}\n` +
+        "`pnpm install` を実行してから再試行してください。",
+    );
+  }
+
   const d1StatePaths = [
     path.join(projectRoot, LOCAL_PERSIST_TO, "v3", "d1"),
     path.join(projectRoot, ".wrangler", "state", "v3", "d1"),
@@ -301,9 +326,7 @@ function main() {
       console.log(
         "\n--sql-only が指定されたため cf d1 raw の自動実行はスキップしました。",
       );
-      console.log(
-        `手動で実行する場合: pnpm exec cf d1 raw ${PROD_D1_ID} ${remote ? "" : "--local "}--sql "$(cat ${outputPath})"`,
-      );
+      console.log(manualCfRawHint(PROD_D1_ID, outputPath, remote));
       return;
     }
 
@@ -345,9 +368,7 @@ function main() {
         "\n⚠️ シード投入の自動実行に失敗しました（ローカルD1の削除失敗・ファイルロック、マイグレーション/raw の失敗、未ログインなどが考えられます）。",
       );
       console.error(`原因: ${message}`);
-      console.error(
-        `手動で実行する場合: pnpm exec cf d1 raw ${databaseId} ${remote ? "" : "--local "}--sql "$(cat ${outputPath})"`,
-      );
+      console.error(manualCfRawHint(databaseId, outputPath, remote));
       process.exitCode = 1;
     }
   });
