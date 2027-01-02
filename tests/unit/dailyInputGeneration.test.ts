@@ -53,5 +53,28 @@ describe("parseDailyInputQueueMessage", () => {
       userId: "u",
       jstDate: "2026-01-01",
     });
+    expect(
+      parseDailyInputQueueMessage({
+        topicId: "t",
+        userId: "u",
+        jstDate: "2026-01-01",
+        prepOnly: true,
+      }),
+    ).toBeNull();
+    expect(
+      parseDailyInputQueueMessage({
+        topicId: "t",
+        userId: "u",
+        jstDate: "2026-01-01",
+        dailyPrep: true,
+        prepOnly: true,
+      }),
+    ).toEqual({
+      topicId: "t",
+      userId: "u",
+      jstDate: "2026-01-01",
+      dailyPrep: true,
+      prepOnly: true,
+    });
   });
 });

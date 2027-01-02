@@ -7,7 +7,7 @@
 - 対象はログイン中の本人だけ。他人の `topicId` / `inputId` は 404
 - 有効トピック（`enabled = 1`）はユーザーあたり最大 3。画面の削除は無効化。再有効化 UI は無い
 - 未読は削除せず数に含め、不足分だけ 1 回の AI 呼び出しでまとめて依頼する
-- **06:00 日次**の Queue メッセージだけ `dailyPrep: true`。そのとき先頭で既読をアーカイブし、処理日より前に保存した保存済みを詳細から外す（生成の成否にかかわらず巻き戻さない）。作成・再試行は `dailyPrep` なしで不足分の生成のみ
+- **06:00 日次**: 未ロックトピックは `dailyPrep: true` で prep＋不足分生成。前日以前作成で当日既にロック済み（早朝再試行成功など）は `dailyPrep` + `prepOnly` で prep のみ。当日作成でロック済みは日次 enqueue しない。作成・再試行は `dailyPrep` なしで不足分の生成のみ
 - 未読がすでに 3 件なら AI を呼ばず当日ロックする
 - 「その日」とロックキーは `Asia/Tokyo` の `YYYY-MM-DD`。処理完了時に `(topic_id, jst_date)` でロック
 - `generation_needs_retry = 1` のときだけ再試行（1 ボタン）。生成失敗・0 件・一部保存・enqueue 失敗で立て、正常完了で消す。00:00〜05:59 JST の前日正常完了ブロックは従来どおり
@@ -27,7 +27,7 @@
 
 ## 流れ
 
-作成・再試行・Cron はいずれも `DAILY_INPUT_QUEUE`（`processDailyInputQueueMessage`）。メッセージは `{ topicId, userId, jstDate, dailyPrep? }`。`dailyPrep === true` は Cron の `sendBatch` のみ。未読が 3 件未満のときだけ不足分を 1 回の AI でまとめて生成する。
+作成・再試行・Cron はいずれも `DAILY_INPUT_QUEUE`。メッセージは `{ topicId, userId, jstDate, dailyPrep?, prepOnly? }`。Cron は未ロック向け生成と、ロック済み・前日以前作成向け `prepOnly` を送る。未読が 3 件未満のときだけ不足分を 1 回の AI でまとめて生成する。
 
 画面:
 

@@ -21,6 +21,7 @@ import {
   prepareTopicBeforeGeneration,
   insertGeneratedInputs,
   listTopicInputsForDuplicateCheck,
+  listTopicsNeedingDailyPrepOnly,
   listTopicsNeedingGeneration,
   purgeExpiredArchivedInputs,
   setDailyInputGenerationNeedsRetry,
@@ -43,6 +44,8 @@ export interface DailyInputQueueMessage {
   jstDate: string;
   /** 06:00 日次経由のみ true。既読のアーカイブと保存済みの詳細除去。 */
   dailyPrep?: boolean;
+  /** 06:00 日次でロック済み（前日以前作成・当日朝の再試行完了）トピックは prep のみ。 */
+  prepOnly?: boolean;
 }
 
 export interface DailyInputAiBinding {
@@ -84,12 +87,23 @@ export function parseDailyInputQueueMessage(
   ) {
     return null;
   }
+  if (
+    record.prepOnly !== undefined &&
+    typeof record.prepOnly !== "boolean"
+  ) {
+    return null;
+  }
   const dailyPrep = record.dailyPrep === true ? true : undefined;
+  const prepOnly = record.prepOnly === true ? true : undefined;
+  if (prepOnly && !dailyPrep) {
+    return null;
+  }
   return {
     topicId: record.topicId,
     userId: record.userId,
     jstDate: record.jstDate,
     ...(dailyPrep ? { dailyPrep } : {}),
+    ...(prepOnly ? { prepOnly } : {}),
   };
 }
 
@@ -262,6 +276,11 @@ export async function processDailyInputQueueMessage(
     return "ack";
   }
 
+  if (message.prepOnly === true && message.dailyPrep === true) {
+    await prepareTopicBeforeGeneration(env.DB, topic.id, message.jstDate);
+    return "ack";
+  }
+
   if (await hasDailyInputGenerationLock(env.DB, topic.id, message.jstDate)) {
     return "ack";
   }
@@ -384,13 +403,19 @@ export async function processDailyInputSchedule(
   await purgeExpiredArchivedInputs(env.DB, now);
 
   const jstDate = currentJstDate(now);
+  const prepOnlyTopics = await listTopicsNeedingDailyPrepOnly(env.DB, jstDate);
   const topics = await listTopicsNeedingGeneration(env.DB, jstDate);
-  if (topics.length === 0) {
-    return;
-  }
-
-  await env.DAILY_INPUT_QUEUE.sendBatch(
-    topics.map((topic) => ({
+  const batch = [
+    ...prepOnlyTopics.map((topic) => ({
+      body: {
+        topicId: topic.topicId,
+        userId: topic.userId,
+        jstDate,
+        dailyPrep: true,
+        prepOnly: true,
+      } satisfies DailyInputQueueMessage,
+    })),
+    ...topics.map((topic) => ({
       body: {
         topicId: topic.topicId,
         userId: topic.userId,
@@ -398,7 +423,12 @@ export async function processDailyInputSchedule(
         dailyPrep: true,
       } satisfies DailyInputQueueMessage,
     })),
-  );
+  ];
+  if (batch.length === 0) {
+    return;
+  }
+
+  await env.DAILY_INPUT_QUEUE.sendBatch(batch);
 }
 
 export function isDailyInputQueueName(queueName: string): boolean {

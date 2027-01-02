@@ -142,8 +142,16 @@ function dailyInputQueueBody(input: {
 	userId: string;
 	jstDate: string;
 	dailyPrep?: boolean;
+	prepOnly?: boolean;
 }) {
-	return input.dailyPrep ? { ...input, dailyPrep: true as const } : input;
+	const body = { ...input };
+	if (body.dailyPrep) {
+		body.dailyPrep = true;
+	}
+	if (body.prepOnly) {
+		body.prepOnly = true;
+	}
+	return body;
 }
 
 async function consumeDailyInputMessage(
@@ -1587,6 +1595,71 @@ describe("daily input routes and jobs", () => {
 			.bind(topic.id)
 			.first<{ generation_needs_retry: number }>();
 		expect(Number(flag?.generation_needs_retry)).toBe(1);
+	});
+
+	it("runs daily prep only for locked topics created before processing day", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "早朝再試行", "テスト");
+		const yesterday = offsetJstDate(jstToday(), -1);
+		expect(yesterday).not.toBeNull();
+		await env.DB.prepare(
+			`UPDATE daily_input_topics SET created_at = ? WHERE id = ?`,
+		)
+			.bind(`${yesterday}T12:00:00.000Z`, topic.id)
+			.run();
+		await insertGenerationLock(topic.id, jstToday());
+
+		const readId = "00000000-0000-4000-b000-0000000000a1";
+		await insertInput({
+			id: readId,
+			userId: SEED.testUser.id,
+			topicId: topic.id,
+			title: "早朝既読",
+			body: "本文",
+			status: "read",
+			readAt: new Date().toISOString(),
+		});
+
+		const run = mockDailyInputAi(VALID_INPUTS_JSON);
+		await consumeDailyInputMessage(
+			dailyInputQueueBody({
+				topicId: topic.id,
+				userId: SEED.testUser.id,
+				jstDate: jstToday(),
+				dailyPrep: true,
+				prepOnly: true,
+			}),
+		);
+		expect(run).not.toHaveBeenCalled();
+
+		const archiveRes = await workerFetch(
+			new Request("http://example.com/api/daily-inputs?status=read", {
+				headers: { cookie },
+			}),
+		);
+		const archiveBody = (await archiveRes.json()) as { inputs: Array<{ id: string }> };
+		expect(archiveBody.inputs.some((row) => row.id === readId)).toBe(true);
+
+		const topicInputsRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
+				headers: { cookie },
+			}),
+		);
+		const topicInputs = (await topicInputsRes.json()) as {
+			inputs: Array<{ id: string }>;
+		};
+		expect(topicInputs.inputs.some((row) => row.id === readId)).toBe(false);
+	});
+
+	it("skips daily prep-only enqueue for topics created on the processing day", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "当日作成", "新規");
+		await insertGenerationLock(topic.id, jstToday());
+		const prepTopics = await dailyInputDb.listTopicsNeedingDailyPrepOnly(
+			env.DB,
+			jstToday(),
+		);
+		expect(prepTopics.some((row) => row.topicId === topic.id)).toBe(false);
 	});
 
 	it("purges expired archived inputs and enqueues cron generation", async () => {

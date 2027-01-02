@@ -770,6 +770,32 @@ export async function purgeExpiredArchivedInputs(
     .run();
 }
 
+export async function listTopicsNeedingDailyPrepOnly(
+  db: D1Database,
+  jstDate: string,
+): Promise<Array<{ topicId: string; userId: string }>> {
+  const { results } = await db
+    .prepare(
+      `SELECT p.id AS topic_id, p.user_id AS user_id, p.created_at AS created_at
+       FROM daily_input_topics p
+       INNER JOIN daily_input_generation_locks l
+         ON l.topic_id = p.id AND l.jst_date = ?
+       WHERE p.enabled = 1`,
+    )
+    .bind(jstDate)
+    .all<{ topic_id: string; user_id: string; created_at: string }>();
+
+  return (results ?? [])
+    .filter((row) => {
+      const createdJstDate = formatJstDate(new Date(row.created_at));
+      return createdJstDate != null && createdJstDate < jstDate;
+    })
+    .map((row) => ({
+      topicId: row.topic_id,
+      userId: row.user_id,
+    }));
+}
+
 export async function listTopicsNeedingGeneration(
   db: D1Database,
   jstDate: string,
