@@ -41,6 +41,8 @@ export interface DailyInputQueueMessage {
   topicId: string;
   userId: string;
   jstDate: string;
+  /** 06:00 日次経由のみ true。既読のアーカイブと保存済みの詳細除去。 */
+  dailyPrep?: boolean;
 }
 
 export interface DailyInputAiBinding {
@@ -76,10 +78,18 @@ export function parseDailyInputQueueMessage(
   ) {
     return null;
   }
+  if (
+    record.dailyPrep !== undefined &&
+    typeof record.dailyPrep !== "boolean"
+  ) {
+    return null;
+  }
+  const dailyPrep = record.dailyPrep === true ? true : undefined;
   return {
     topicId: record.topicId,
     userId: record.userId,
     jstDate: record.jstDate,
+    ...(dailyPrep ? { dailyPrep } : {}),
   };
 }
 
@@ -256,7 +266,9 @@ export async function processDailyInputQueueMessage(
     return "ack";
   }
 
-  await prepareTopicBeforeGeneration(env.DB, topic.id, message.jstDate);
+  if (message.dailyPrep === true) {
+    await prepareTopicBeforeGeneration(env.DB, topic.id, message.jstDate);
+  }
 
   const unreadCount = await countUnreadForTopic(env.DB, topic.id);
 
@@ -383,6 +395,7 @@ export async function processDailyInputSchedule(
         topicId: topic.topicId,
         userId: topic.userId,
         jstDate,
+        dailyPrep: true,
       } satisfies DailyInputQueueMessage,
     })),
   );

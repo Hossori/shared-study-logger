@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildDailyInputGenerationMessages } from "../../src/worker/lib/dailyInputGeneration";
+import {
+  buildDailyInputGenerationMessages,
+  parseDailyInputQueueMessage,
+} from "../../src/worker/lib/dailyInputGeneration";
 import {
   DAILY_INPUT_PROMPT_BODY_TARGET_MAX,
   DAILY_INPUT_PROMPT_BODY_TARGET_MIN,
@@ -20,5 +23,35 @@ describe("buildDailyInputGenerationMessages", () => {
     expect(system).toContain(`${DAILY_INPUT_PROMPT_TITLE_TARGET_MIN}〜${DAILY_INPUT_PROMPT_TITLE_TARGET_MAX}`);
     expect(system).toContain(`${DAILY_INPUT_PROMPT_BODY_TARGET_MIN}〜${DAILY_INPUT_PROMPT_BODY_TARGET_MAX}`);
     expect(messages).toHaveLength(2);
+  });
+});
+
+describe("parseDailyInputQueueMessage", () => {
+  it("accepts dailyPrep only when true", () => {
+    expect(
+      parseDailyInputQueueMessage({
+        topicId: "t",
+        userId: "u",
+        jstDate: "2026-01-01",
+        dailyPrep: true,
+      }),
+    ).toEqual({
+      topicId: "t",
+      userId: "u",
+      jstDate: "2026-01-01",
+      dailyPrep: true,
+    });
+    expect(
+      parseDailyInputQueueMessage({
+        topicId: "t",
+        userId: "u",
+        jstDate: "2026-01-01",
+        dailyPrep: false,
+      }),
+    ).toEqual({
+      topicId: "t",
+      userId: "u",
+      jstDate: "2026-01-01",
+    });
   });
 });
