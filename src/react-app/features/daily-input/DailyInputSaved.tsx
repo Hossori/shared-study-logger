@@ -7,7 +7,6 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import ErrorMessage from "@/components/ui/ErrorMessage";
-import DailyInputNav from "./DailyInputNav";
 import InputCard from "./InputCard";
 import {
   useDailyInputTopicsQuery,
@@ -32,9 +31,13 @@ export function DailyInputSavedTopicList() {
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <h1 className="text-2xl font-bold">デイリーインプット</h1>
-        <DailyInputNav />
-        <h2 className="text-lg font-semibold">保存済み</h2>
+        <Link
+          to="/daily-input"
+          className="text-muted-foreground hover:text-foreground inline-block text-sm"
+        >
+          ← トピック一覧
+        </Link>
+        <h1 className="text-2xl font-bold">保存済み</h1>
       </div>
 
       {topicsQuery.isPending ? (
@@ -104,7 +107,6 @@ export function DailyInputSavedTopicDetail() {
           ← 保存済み一覧
         </Link>
         <h1 className="text-2xl font-bold">{title}</h1>
-        <DailyInputNav />
       </div>
 
       {inputsQuery.isPending ? (

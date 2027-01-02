@@ -4,7 +4,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import ErrorMessage from "@/components/ui/ErrorMessage";
 import { Spinner } from "@/components/ui/spinner";
 import { resetMutationIfIdle } from "@/lib/resetMutationIfIdle";
-import DailyInputNav from "./DailyInputNav";
 import InputCard from "./InputCard";
 import { useCallback, useEffect, useRef } from "react";
 import {
@@ -135,7 +134,6 @@ export default function DailyInputTopicDetail({
         <p className="text-muted-foreground text-sm whitespace-pre-wrap">
           {topic.content}
         </p>
-        <DailyInputNav />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -176,13 +174,18 @@ export default function DailyInputTopicDetail({
               key={input.id}
               input={input}
               pending={pendingId === input.id}
-              readDisabled={input.status === "read"}
+              readDisabled={input.status !== "unread"}
+              showSavedLabel={input.status === "saved"}
               onRead={() => {
                 if (input.status === "unread") {
                   void readMutation.mutateAsync(input.id);
                 }
               }}
-              onSave={() => void saveMutation.mutateAsync(input.id)}
+              onSave={
+                input.status === "saved"
+                  ? undefined
+                  : () => void saveMutation.mutateAsync(input.id)
+              }
             />
           ))}
         </div>

@@ -99,12 +99,13 @@ async function insertInput(input: {
 	readAt?: string | null;
 	savedAt?: string | null;
 	archivedAt?: string | null;
+	topicDetailVisible?: number;
 	createdAt?: string;
 }): Promise<void> {
 	await env.DB.prepare(
 		`INSERT INTO daily_inputs
-      (id, user_id, topic_id, title, body, status, read_at, saved_at, archived_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (id, user_id, topic_id, title, body, status, read_at, saved_at, archived_at, topic_detail_visible, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
 		.bind(
 			input.id,
@@ -116,6 +117,7 @@ async function insertInput(input: {
 			input.readAt ?? null,
 			input.savedAt ?? null,
 			input.archivedAt ?? null,
+			input.topicDetailVisible ?? 1,
 			input.createdAt ?? "2026-12-29T00:00:00.000Z",
 		)
 		.run();
@@ -276,7 +278,7 @@ describe("daily input routes and jobs", () => {
 		expect(retryCreate.status).toBe(201);
 	});
 
-	it("disables a topic and deletes unread plus in-window read inputs only", async () => {
+	it("disables a topic and deletes unread and archived read inputs, keeps saved", async () => {
 		const { cookie } = await loginUser();
 		const topic = await createTopic(cookie, "数学", "証明のコツ");
 		const unreadId = "00000000-0000-4000-b000-000000000011";
@@ -337,10 +339,7 @@ describe("daily input routes and jobs", () => {
 		)
 			.bind(topic.id)
 			.all<{ id: string; status: string }>();
-		expect(remaining.results).toEqual([
-			{ id: expiredReadId, status: "read" },
-			{ id: savedId, status: "saved" },
-		]);
+		expect(remaining.results).toEqual([{ id: savedId, status: "saved" }]);
 
 		const enabled = await env.DB.prepare(
 			`SELECT enabled FROM daily_input_topics WHERE id = ?`,
@@ -348,6 +347,66 @@ describe("daily input routes and jobs", () => {
 			.bind(topic.id)
 			.first<{ enabled: number }>();
 		expect(Number(enabled?.enabled)).toBe(0);
+	});
+
+	it("keeps same-day saved inputs in topic detail after generation prep", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "化学", "反応");
+		const inputId = "00000000-0000-4000-b000-000000000031";
+		await insertInput({
+			id: inputId,
+			userId: SEED.testUser.id,
+			topicId: topic.id,
+			title: "酸化",
+			body: "酸化還元の基本",
+			status: "unread",
+		});
+		const saveRes = await workerFetch(
+			new Request(`http://example.com/api/daily-inputs/${inputId}/save`, {
+				method: "POST",
+				headers: { cookie },
+			}),
+		);
+		expect(saveRes.status).toBe(200);
+
+		const beforeRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
+				headers: { cookie },
+			}),
+		);
+		const beforeBody = (await beforeRes.json()) as {
+			inputs: Array<{ id: string; status: string }>;
+		};
+		expect(beforeBody.inputs.some((row) => row.id === inputId && row.status === "saved")).toBe(
+			true,
+		);
+
+		mockDailyInputAi("{}");
+		await consumeDailyInputMessage({
+			topicId: topic.id,
+			userId: SEED.testUser.id,
+			jstDate: jstToday(),
+		});
+
+		const afterDetailRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
+				headers: { cookie },
+			}),
+		);
+		const afterDetail = (await afterDetailRes.json()) as {
+			inputs: Array<{ id: string; status: string }>;
+		};
+		expect(afterDetail.inputs.some((row) => row.id === inputId && row.status === "saved")).toBe(
+			true,
+		);
+
+		const savedRes = await workerFetch(
+			new Request("http://example.com/api/daily-inputs?status=saved", {
+				headers: { cookie },
+			}),
+		);
+		const savedBody = (await savedRes.json()) as { inputs: Array<{ id: string }> };
+		expect(savedBody.inputs.some((row) => row.id === inputId)).toBe(true);
 	});
 
 	it("marks read, save, and unsave with a fresh archive window", async () => {
@@ -769,7 +828,7 @@ describe("daily input routes and jobs", () => {
 		expect(topicInputs.inputs.every((row) => row.status === "unread")).toBe(true);
 	});
 
-	it("does not archive reads when generation yields no savable items", async () => {
+	it("archives reads even when generation yields no savable items", async () => {
 		const { cookie } = await loginUser();
 		const topic = await createTopic(cookie, "生物", "細胞");
 		const inputId = "00000000-0000-4000-b000-000000000071";
@@ -796,7 +855,7 @@ describe("daily input routes and jobs", () => {
 			}),
 		);
 		const archiveBody = (await archiveRes.json()) as { inputs: Array<{ id: string }> };
-		expect(archiveBody.inputs).toHaveLength(0);
+		expect(archiveBody.inputs.some((row) => row.id === inputId)).toBe(true);
 
 		const topicInputsRes = await workerFetch(
 			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
@@ -806,12 +865,10 @@ describe("daily input routes and jobs", () => {
 		const topicInputs = (await topicInputsRes.json()) as {
 			inputs: Array<{ id: string; status: string }>;
 		};
-		expect(topicInputs.inputs).toHaveLength(1);
-		expect(topicInputs.inputs[0]?.id).toBe(inputId);
-		expect(topicInputs.inputs[0]?.status).toBe("read");
+		expect(topicInputs.inputs).toHaveLength(0);
 	});
 
-	it("keeps read items off archive until generation archives them", async () => {
+	it("keeps read items off archive until generation runs", async () => {
 		const { cookie } = await loginUser();
 		const topic = await createTopic(cookie, "物理", "公式");
 		const inputId = "00000000-0000-4000-b000-000000000051";
@@ -1005,7 +1062,7 @@ describe("daily input routes and jobs", () => {
 		expect(send).toHaveBeenCalledOnce();
 	});
 
-	it("keeps unarchived reads when insert fails after savable validation", async () => {
+	it("archives reads before insert even when insert fails after validation", async () => {
 		const { cookie } = await loginUser();
 		const topic = await createTopic(cookie, "保健", "睡眠");
 		const inputId = "00000000-0000-4000-b000-00000000009e";
@@ -1039,7 +1096,7 @@ describe("daily input routes and jobs", () => {
 			}),
 		);
 		const archiveBody = (await archiveRes.json()) as { inputs: Array<{ id: string }> };
-		expect(archiveBody.inputs).toHaveLength(0);
+		expect(archiveBody.inputs.some((row) => row.id === inputId)).toBe(true);
 
 		const topicInputsRes = await workerFetch(
 			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
@@ -1049,9 +1106,7 @@ describe("daily input routes and jobs", () => {
 		const topicInputs = (await topicInputsRes.json()) as {
 			inputs: Array<{ id: string; status: string }>;
 		};
-		expect(topicInputs.inputs).toHaveLength(1);
-		expect(topicInputs.inputs[0]?.id).toBe(inputId);
-		expect(topicInputs.inputs[0]?.status).toBe("read");
+		expect(topicInputs.inputs).toHaveLength(0);
 	});
 
 	it("enqueues generation on create and on retry after generation failure", async () => {

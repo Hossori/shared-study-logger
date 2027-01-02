@@ -3,21 +3,22 @@
  * HTTP と Cron は AI を直接呼ばず、DAILY_INPUT_QUEUE に積む。
  */
 import {
-  DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES,
-  DAILY_INPUT_GENERATED_TITLE_MAX_GRAPHEMES,
+  DAILY_INPUT_PROMPT_BODY_TARGET_MAX,
+  DAILY_INPUT_PROMPT_BODY_TARGET_MIN,
+  DAILY_INPUT_PROMPT_TITLE_TARGET_MAX,
+  DAILY_INPUT_PROMPT_TITLE_TARGET_MIN,
   validateGeneratedInputItemsContent,
 } from "@shared/daily-input";
 import type { PushQueueMessage } from "./push";
 import {
-  archiveUnarchivedReadForTopic,
   countUnreadForTopic,
   currentJstDate,
   DAILY_INPUT_CURRENT_SET_TARGET,
   DAILY_INPUT_RECENT_TITLE_LIMIT,
   getDailyInputTopicRow,
   hasDailyInputGenerationLock,
-  hasUnarchivedReadForTopic,
   insertDailyInputGenerationLock,
+  prepareTopicBeforeGeneration,
   insertGeneratedInputs,
   listTopicInputsForDuplicateCheck,
   listTopicsNeedingGeneration,
@@ -132,7 +133,8 @@ export function buildDailyInputGenerationMessages(input: {
         "あなたは日本語の短い学習インプットを作るアシスタントです。",
         "thinking は禁止です。出力は JSON だけにしてください。",
         '形式は { "inputs": [ { "title": "...", "body": "..." } ] } です。',
-        `題名は 1〜${DAILY_INPUT_GENERATED_TITLE_MAX_GRAPHEMES} 文字、本文は 1〜${DAILY_INPUT_GENERATED_BODY_MAX_GRAPHEMES} 文字にしてください。`,
+        "1件につき1つの知識に絞り、過度な一般論を避け、具体的な事実や仕組みを中心にしてください。",
+        `題名はおよそ ${DAILY_INPUT_PROMPT_TITLE_TARGET_MIN}〜${DAILY_INPUT_PROMPT_TITLE_TARGET_MAX} 文字、本文はおよそ ${DAILY_INPUT_PROMPT_BODY_TARGET_MIN}〜${DAILY_INPUT_PROMPT_BODY_TARGET_MAX} 文字にしてください。`,
         "既存題名と同じ話題を繰り返さないでください。",
       ].join(""),
     },
@@ -254,23 +256,11 @@ export async function processDailyInputQueueMessage(
     return "ack";
   }
 
-  const hadUnarchivedRead = await hasUnarchivedReadForTopic(env.DB, topic.id);
+  await prepareTopicBeforeGeneration(env.DB, topic.id, message.jstDate);
+
   const unreadCount = await countUnreadForTopic(env.DB, topic.id);
 
-  if (
-    unreadCount >= DAILY_INPUT_CURRENT_SET_TARGET &&
-    !hadUnarchivedRead
-  ) {
-    await insertDailyInputGenerationLock(env.DB, topic.id, message.jstDate);
-    await clearDailyInputGenerationNeedsRetry(env.DB, topic.id);
-    return "ack";
-  }
-
-  if (
-    unreadCount >= DAILY_INPUT_CURRENT_SET_TARGET &&
-    hadUnarchivedRead
-  ) {
-    await archiveUnarchivedReadForTopic(env.DB, topic.id);
+  if (unreadCount >= DAILY_INPUT_CURRENT_SET_TARGET) {
     await insertDailyInputGenerationLock(env.DB, topic.id, message.jstDate);
     await clearDailyInputGenerationNeedsRetry(env.DB, topic.id);
     return "ack";
@@ -321,10 +311,6 @@ export async function processDailyInputQueueMessage(
     topicId: topic.id,
     items: savable,
   });
-
-  if (hadUnarchivedRead) {
-    await archiveUnarchivedReadForTopic(env.DB, topic.id);
-  }
 
   if (savable.length < neededCount) {
     await setDailyInputGenerationNeedsRetry(env.DB, topic.id, true);

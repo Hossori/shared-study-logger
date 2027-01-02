@@ -29,7 +29,7 @@ pnpm run openapi:check
 
 - unit: 純関数・スキーマ・カーソル・日時変換・認証ハッシュ。デイリーインプット は JST 日付・06:00 前判定、文字数、生成 JSON の欠け、保存 200 / 2000 文字の末尾切り詰め、トピック 40 / 500
 - worker: login / logout / me、記録 CRUD、非所属 403、Queue `send` の mock。デイリーインプット は認証、他人 404、上限 3、無効化時の削除範囲、既読・保存・保存解除、失敗時のみ再試行 enqueue、日次ロック（生成不要日含む）、部分保存と `generation_needs_retry`、Queue 再試行枯渇後の失敗フラグ、作成時 enqueue 失敗、00:00〜05:59 JST の前日正常完了ブロック、200 / 2000 文字保存とプロンプトの既存題名。Cron が未ロックトピックを載せること。AI と Queue は mock
-- unit（デイリーインプット詳細）: 生成待ちのときだけ 2 秒ポーリング相当の間隔。再試行直後は `canRetry` が真でも待つ。ロック完了または失敗確定で止める。作成直後の経路と再試行経路。`tests/unit/dailyInputGenerationPoll.test.ts`
+- unit（デイリーインプット詳細）: 生成待ちのときだけ 2 秒ポーリング相当の間隔。再試行直後は `canRetry` が真でも待つ。ロック完了または失敗確定で止める。`tests/unit/dailyInputGenerationPoll.test.ts`。プロンプト文言は `tests/unit/dailyInputGeneration.test.ts`
 - e2e: Cookie セッション前提のログイン、グループ、記録 CRUD、logout、未認証リダイレクト。ログイン後 `/daily-input` の空状態とトピック追加ダイアログ（「トピック名」「内容」）。送信して実 AI は呼ばない
 
 `development` と e2e は Workers AI をバインドしないので、CI e2e は Cloudflare トークン不要。Push 実送信・購読 UI・PWA / Service Worker / iOS 実機・デイリーインプットの実推論は [manual-checklist.md](manual-checklist.md)。

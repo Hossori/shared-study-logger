@@ -111,8 +111,11 @@ async function countCurrentSetForTopic(
       `SELECT COUNT(*) AS count
        FROM daily_inputs
        WHERE topic_id = ?
-         AND status IN ('unread', 'read')
-         AND (status = 'unread' OR archived_at IS NULL)`,
+         AND (
+           status = 'unread'
+           OR (status = 'read' AND archived_at IS NULL)
+           OR (status = 'saved' AND topic_detail_visible = 1)
+         )`,
     )
     .bind(topicId)
     .first<{ count: number }>();
@@ -409,7 +412,6 @@ export async function disableDailyInputTopicAndPurgeVisibleInputs(
   }
 
   const updatedAt = now.toISOString();
-  const cutoff = archiveCutoffIso(now);
   await db.batch([
     db
       .prepare(
@@ -422,19 +424,9 @@ export async function disableDailyInputTopicAndPurgeVisibleInputs(
       .prepare(
         `DELETE FROM daily_inputs
          WHERE topic_id = ? AND user_id = ?
-           AND status != 'saved'
-           AND (
-             status = 'unread'
-             OR (
-               status = 'read'
-               AND (
-                 archived_at IS NULL
-                 OR archived_at >= ?
-               )
-             )
-           )`,
+           AND status != 'saved'`,
       )
-      .bind(topicId, userId, cutoff),
+      .bind(topicId, userId),
   ]);
   return true;
 }
@@ -489,6 +481,7 @@ export async function listCurrentInputsForTopic(
          AND (
            status = 'unread'
            OR (status = 'read' AND archived_at IS NULL)
+           OR (status = 'saved' AND topic_detail_visible = 1)
          )
        ORDER BY created_at ASC, id ASC`,
     )
@@ -554,7 +547,8 @@ export async function saveDailyInput(
       `UPDATE daily_inputs
        SET status = 'saved',
            saved_at = ?,
-           read_at = COALESCE(read_at, ?)
+           read_at = COALESCE(read_at, ?),
+           topic_detail_visible = 1
        WHERE id = ? AND status IN ('unread', 'read')`,
     )
     .bind(savedAt, savedAt, inputId)
@@ -600,6 +594,55 @@ export async function unsaveDailyInput(
     .bind(inputId)
     .first<DailyInputRow>();
   return row ? toDailyInput(row) : null;
+}
+
+export async function hideSavedFromTopicDetail(
+  db: D1Database,
+  topicId: string,
+  processingJstDate: string,
+): Promise<void> {
+  const { results } = await db
+    .prepare(
+      `SELECT id, saved_at
+       FROM daily_inputs
+       WHERE topic_id = ?
+         AND status = 'saved'
+         AND topic_detail_visible = 1
+         AND saved_at IS NOT NULL`,
+    )
+    .bind(topicId)
+    .all<{ id: string; saved_at: string }>();
+
+  const toHide = (results ?? [])
+    .filter((row) => {
+      const savedJstDate = formatJstDate(new Date(row.saved_at));
+      return savedJstDate != null && savedJstDate < processingJstDate;
+    })
+    .map((row) => row.id);
+
+  if (toHide.length === 0) {
+    return;
+  }
+
+  await db.batch(
+    toHide.map((id) =>
+      db
+        .prepare(
+          `UPDATE daily_inputs SET topic_detail_visible = 0 WHERE id = ?`,
+        )
+        .bind(id),
+    ),
+  );
+}
+
+export async function prepareTopicBeforeGeneration(
+  db: D1Database,
+  topicId: string,
+  processingJstDate: string,
+  now: Date = new Date(),
+): Promise<void> {
+  await archiveUnarchivedReadForTopic(db, topicId, now);
+  await hideSavedFromTopicDetail(db, topicId, processingJstDate);
 }
 
 export async function archiveUnarchivedReadForTopic(
@@ -667,8 +710,8 @@ export async function insertGeneratedInputs(
       db
         .prepare(
           `INSERT INTO daily_inputs
-            (id, user_id, topic_id, title, body, status, read_at, saved_at, archived_at, created_at)
-           VALUES (?, ?, ?, ?, ?, 'unread', NULL, NULL, NULL, ?)`,
+            (id, user_id, topic_id, title, body, status, read_at, saved_at, archived_at, topic_detail_visible, created_at)
+           VALUES (?, ?, ?, ?, ?, 'unread', NULL, NULL, NULL, 1, ?)`,
         )
         .bind(
           crypto.randomUUID(),
