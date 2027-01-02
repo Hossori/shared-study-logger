@@ -1,3 +1,4 @@
+import { DAILY_INPUT_MAX_ENABLED_TOPICS } from "@shared/daily-input";
 import { ApiError } from "@/lib/api";
 
 export function dailyInputErrorMessage(error: unknown): string {
@@ -6,7 +7,7 @@ export function dailyInputErrorMessage(error: unknown): string {
     if (error.status === 404) return "対象が見つかりません。";
     if (error.status === 409) {
       if (error.message === "topic_limit_reached") {
-        return "有効なトピックは 3 件までです。";
+        return `有効なトピックは ${DAILY_INPUT_MAX_ENABLED_TOPICS} 件までです。`;
       }
       if (error.message === "not_retryable") {
         return "いまは再試行できません。";

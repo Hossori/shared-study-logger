@@ -12,7 +12,7 @@
 - **06:00 生成**: 整理のあと、当日未ロックの有効トピックへ `fromDailySchedule: true` で Queue に積む
 - 作成・再試行は生成だけ（整理しない）。`fromDailySchedule` なし
 - 日次生成の全部失敗は失敗通知（題「デイリーインプット」、本文は `{トピック名}の生成に失敗しました`）。一部保存は生成した旨の通知（本文トピック名）
-- 再試行は `generation_needs_retry = 1` かつ有効トピックかつ `generation_in_progress = 0` のときのみ Queue に積む。`generation_in_progress` は enqueue 成功で 1、Queue 処理完了で 0
+- 再試行は `generation_needs_retry = 1` かつ有効トピックかつ `generation_in_progress = 0` のときのみ Queue に積む。`generation_in_progress` は Queue 送信前に 1、送信失敗または Queue 処理完了で 0。日次 enqueue が 1 トピックで失敗しても他トピックは続行し、失敗分は `generation_needs_retry = 1`
 - 文字数・切り詰めは `shared/daily-input.ts`（従来どおり）
 
 ## ローカル D1 の作り直し

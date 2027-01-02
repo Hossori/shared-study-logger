@@ -14,15 +14,12 @@ import {
 } from "@shared/daily-input-lifecycle";
 import { useCallback, useEffect, useRef } from "react";
 import {
-  dailyInputQueryKeys,
   useDailyInputTopicInputsQuery,
   useDailyInputTopicQuery,
   useMarkDailyInputReadMutation,
   useRetryDailyInputTopicMutation,
   useSaveDailyInputMutation,
 } from "./api/useDailyInput";
-import { useQueryClient } from "@tanstack/react-query";
-import type { DailyInputTopicResponse } from "@shared/schemas";
 import { dailyInputErrorMessage } from "./dailyInputErrorMessage";
 import {
   clearDailyInputGenerationWaiting,
@@ -43,17 +40,7 @@ interface DailyInputTopicDetailProps {
 export default function DailyInputTopicDetail({
   topicId,
 }: DailyInputTopicDetailProps) {
-  const queryClient = useQueryClient();
   const waitingGeneration = useDailyInputGenerationWaiting(topicId);
-  const generationRefetchIntervalMs = (): number | false => {
-    const topic = queryClient.getQueryData<DailyInputTopicResponse>(
-      dailyInputQueryKeys.topic(topicId),
-    )?.topic;
-    return dailyInputGenerationPollIntervalMs(
-      isDailyInputGenerationWaiting(topicId) ||
-        Boolean(topic?.generationInProgress),
-    );
-  };
 
   const awaitingRetryOutcomeRef = useRef(false);
   const baselineRef = useRef<{
@@ -62,13 +49,22 @@ export default function DailyInputTopicDetail({
   } | null>(null);
 
   const topicQuery = useDailyInputTopicQuery(topicId, {
-    refetchInterval: generationRefetchIntervalMs,
+    refetchInterval: (query) => {
+      const loadedTopic = query.state.data?.topic;
+      return dailyInputGenerationPollIntervalMs(
+        isDailyInputGenerationWaiting(topicId) ||
+          Boolean(loadedTopic?.generationInProgress),
+      );
+    },
   });
-  const inputsQuery = useDailyInputTopicInputsQuery(topicId, {
-    refetchInterval: generationRefetchIntervalMs,
-  });
-
   const topic = topicQuery.data?.topic;
+  const inputsRefetchIntervalMs = dailyInputGenerationPollIntervalMs(
+    isDailyInputGenerationWaiting(topicId) ||
+      Boolean(topic?.generationInProgress),
+  );
+  const inputsQuery = useDailyInputTopicInputsQuery(topicId, {
+    refetchInterval: inputsRefetchIntervalMs,
+  });
 
   const clearGenerationWait = useCallback(() => {
     clearDailyInputGenerationWaiting(topicId);

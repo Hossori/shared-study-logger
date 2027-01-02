@@ -1778,6 +1778,50 @@ describe("daily input routes and jobs", () => {
 		expect(topicInputs.inputs.some((row) => row.id === readId)).toBe(true);
 	});
 
+	it("continues scheduled enqueue for later topics when one send fails", async () => {
+		const { cookie } = await loginUser();
+		const first = await createTopic(cookie, "日次1", "先");
+		const second = await createTopic(cookie, "日次2", "後");
+		await clearTopicGenerationInProgress(first.id);
+		await clearTopicGenerationInProgress(second.id);
+
+		const send = mockDailyInputQueueSend();
+		send.mockClear();
+
+		send
+			.mockImplementation(async (message: unknown) => {
+				const body = message as { topicId: string };
+				if (body.topicId === first.id) {
+					throw new Error("queue_send_failed");
+				}
+				return undefined as unknown as QueueSendResponse;
+			});
+
+		await processDailyInputSchedule(env);
+
+		const scheduledCalls = send.mock.calls
+			.map((call) => call[0] as { topicId: string; fromDailySchedule?: boolean })
+			.filter((body) => body.fromDailySchedule === true);
+		expect(
+			scheduledCalls.filter(
+				(body) => body.topicId === first.id || body.topicId === second.id,
+			),
+		).toHaveLength(2);
+
+		const firstFlag = await env.DB.prepare(
+			`SELECT generation_needs_retry, generation_in_progress FROM daily_input_topics WHERE id = ?`,
+		)
+			.bind(first.id)
+			.first<{ generation_needs_retry: number; generation_in_progress: number }>();
+		expect(Number(firstFlag?.generation_needs_retry)).toBe(1);
+		expect(Number(firstFlag?.generation_in_progress)).toBe(0);
+
+		const secondMessage = send.mock.calls
+			.map((call) => call[0] as { topicId: string; fromDailySchedule?: boolean })
+			.find((body) => body.topicId === second.id);
+		expect(secondMessage?.fromDailySchedule).toBe(true);
+	});
+
 	it("purges expired archived inputs and enqueues cron generation", async () => {
 		const { cookie } = await loginUser();
 		const topic = await createTopic(cookie, "地理", "地図");

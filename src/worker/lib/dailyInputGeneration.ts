@@ -439,12 +439,21 @@ export async function processDailyInputSchedule(
   }
 
   for (const topic of topics) {
-    await enqueueDailyInputGeneration(env, {
-      topicId: topic.topicId,
-      userId: topic.userId,
-      jstDate,
-      fromDailySchedule: true,
-    });
+    try {
+      await enqueueDailyInputGeneration(env, {
+        topicId: topic.topicId,
+        userId: topic.userId,
+        jstDate,
+        fromDailySchedule: true,
+      });
+    } catch (error) {
+      console.error(
+        "Failed to enqueue scheduled daily input generation",
+        topic.topicId,
+        error,
+      );
+      await setDailyInputGenerationNeedsRetry(env.DB, topic.topicId, true);
+    }
   }
 }
 
