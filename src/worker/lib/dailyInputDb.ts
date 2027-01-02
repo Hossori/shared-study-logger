@@ -7,15 +7,11 @@ import type {
   DailyInputStatus,
   DailyInputTopic,
 } from "@shared/schemas";
+import { formatJstDate } from "@shared/daily-input";
 import {
-  DAILY_INPUT_MAX_ENABLED_TOPICS,
-  DAILY_INPUT_UNREAD_SET_SIZE,
-  formatJstDate,
-} from "@shared/daily-input";
-import { dailyInputTopicDetailSetSql } from "@shared/daily-input-lifecycle";
-
-export { DAILY_INPUT_MAX_ENABLED_TOPICS as DAILY_INPUT_ENABLED_TOPIC_LIMIT };
-export { DAILY_INPUT_UNREAD_SET_SIZE as DAILY_INPUT_CURRENT_SET_TARGET };
+  dailyInputTopicDetailSetSql,
+  isDailyInputTopicRetryAllowed,
+} from "@shared/daily-input-lifecycle";
 export const DAILY_INPUT_ARCHIVE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 export const DAILY_INPUT_RECENT_TITLE_LIMIT = 20;
 
@@ -257,7 +253,10 @@ export async function getTopicGenerationState(
     unreadCount,
     lockedToday: Boolean(lock),
     retryAllowed: row
-      ? Number(row.enabled) === 1 && Number(row.generation_needs_retry) === 1
+      ? isDailyInputTopicRetryAllowed({
+          enabled: Number(row.enabled) === 1,
+          generationNeedsRetry: Number(row.generation_needs_retry) === 1,
+        })
       : false,
     generationInProgress: row ? isDailyInputGenerationInProgress(row) : false,
   };
@@ -275,7 +274,7 @@ export function toDailyInputTopic(
     enabled,
     currentCount: state.currentCount,
     lockedToday: state.lockedToday,
-    canRetry: state.retryAllowed,
+    canRetry: state.retryAllowed && !state.generationInProgress,
     generationInProgress: state.generationInProgress,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

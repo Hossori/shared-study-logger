@@ -14,15 +14,19 @@ import {
 } from "@shared/daily-input-lifecycle";
 import { useCallback, useEffect, useRef } from "react";
 import {
+  dailyInputQueryKeys,
   useDailyInputTopicInputsQuery,
   useDailyInputTopicQuery,
   useMarkDailyInputReadMutation,
   useRetryDailyInputTopicMutation,
   useSaveDailyInputMutation,
 } from "./api/useDailyInput";
+import { useQueryClient } from "@tanstack/react-query";
+import type { DailyInputTopicResponse } from "@shared/schemas";
 import { dailyInputErrorMessage } from "./dailyInputErrorMessage";
 import {
   clearDailyInputGenerationWaiting,
+  isDailyInputGenerationWaiting,
   markDailyInputGenerationWaiting,
 } from "./generationWait";
 import {
@@ -39,8 +43,17 @@ interface DailyInputTopicDetailProps {
 export default function DailyInputTopicDetail({
   topicId,
 }: DailyInputTopicDetailProps) {
+  const queryClient = useQueryClient();
   const waitingGeneration = useDailyInputGenerationWaiting(topicId);
-  const pollInterval = dailyInputGenerationPollIntervalMs(waitingGeneration);
+  const generationRefetchIntervalMs = (): number | false => {
+    const topic = queryClient.getQueryData<DailyInputTopicResponse>(
+      dailyInputQueryKeys.topic(topicId),
+    )?.topic;
+    return dailyInputGenerationPollIntervalMs(
+      isDailyInputGenerationWaiting(topicId) ||
+        Boolean(topic?.generationInProgress),
+    );
+  };
 
   const awaitingRetryOutcomeRef = useRef(false);
   const baselineRef = useRef<{
@@ -49,10 +62,10 @@ export default function DailyInputTopicDetail({
   } | null>(null);
 
   const topicQuery = useDailyInputTopicQuery(topicId, {
-    refetchInterval: pollInterval,
+    refetchInterval: generationRefetchIntervalMs,
   });
   const inputsQuery = useDailyInputTopicInputsQuery(topicId, {
-    refetchInterval: pollInterval,
+    refetchInterval: generationRefetchIntervalMs,
   });
 
   const topic = topicQuery.data?.topic;
@@ -161,7 +174,7 @@ export default function DailyInputTopicDetail({
             type="button"
             variant="outline"
             size="sm"
-            disabled={retryMutation.isPending || topic.generationInProgress}
+            disabled={retryMutation.isPending}
             onClick={() => {
               resetMutationIfIdle(retryMutation);
               beginRetryGenerationWait(topic);

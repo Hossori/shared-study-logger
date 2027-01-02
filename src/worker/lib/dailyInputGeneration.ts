@@ -167,8 +167,13 @@ export async function enqueueDailyInputGeneration(
   env: Pick<DailyInputGenerationEnv, "DAILY_INPUT_QUEUE" | "DB">,
   message: DailyInputQueueMessage,
 ): Promise<void> {
-  await env.DAILY_INPUT_QUEUE.send(message);
   await markDailyInputGenerationStarted(env.DB, message.topicId);
+  try {
+    await env.DAILY_INPUT_QUEUE.send(message);
+  } catch (error) {
+    await markDailyInputGenerationFinished(env.DB, message.topicId);
+    throw error;
+  }
 }
 
 export async function enqueueDailyInputGenerationBestEffort(
@@ -433,18 +438,13 @@ export async function processDailyInputSchedule(
     return;
   }
 
-  await env.DAILY_INPUT_QUEUE.sendBatch(
-    topics.map((topic) => ({
-      body: {
-        topicId: topic.topicId,
-        userId: topic.userId,
-        jstDate,
-        fromDailySchedule: true,
-      } satisfies DailyInputQueueMessage,
-    })),
-  );
   for (const topic of topics) {
-    await markDailyInputGenerationStarted(env.DB, topic.topicId);
+    await enqueueDailyInputGeneration(env, {
+      topicId: topic.topicId,
+      userId: topic.userId,
+      jstDate,
+      fromDailySchedule: true,
+    });
   }
 }
 

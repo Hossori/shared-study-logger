@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import type { DailyInputTopic } from "@shared/schemas";
+import { DAILY_INPUT_MAX_ENABLED_TOPICS } from "@shared/daily-input";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -23,7 +24,6 @@ import {
 } from "./api/useDailyInput";
 import { dailyInputErrorMessage } from "./dailyInputErrorMessage";
 
-const ENABLED_TOPIC_LIMIT = 3;
 const EMPTY_TOPICS: DailyInputTopic[] = [];
 
 export default function DailyInputTopicList() {
@@ -37,7 +37,7 @@ export default function DailyInputTopicList() {
   const [editTopic, setEditTopic] = useState<DailyInputTopic | null>(null);
 
   const topics = topicsQuery.data?.topics ?? EMPTY_TOPICS;
-  const atLimit = topics.length >= ENABLED_TOPIC_LIMIT;
+  const atLimit = topics.length >= DAILY_INPUT_MAX_ENABLED_TOPICS;
 
   const handleDelete = async (topic: DailyInputTopic) => {
     const ok = await confirm({
@@ -74,7 +74,7 @@ export default function DailyInputTopicList() {
         </Button>
         {atLimit ? (
           <p className="text-muted-foreground text-sm">
-            有効なトピックは {ENABLED_TOPIC_LIMIT} 件までです。
+            有効なトピックは {DAILY_INPUT_MAX_ENABLED_TOPICS} 件までです。
           </p>
         ) : null}
       </div>

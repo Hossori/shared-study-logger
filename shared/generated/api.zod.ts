@@ -535,7 +535,11 @@ export const DailyInputTopic = zod.object({
     .min(dailyInputTopicCurrentCountMin)
     .describe("トピック詳細セット件数（未読・既読・詳細に残る保存済み）"),
   lockedToday: zod.boolean(),
-  canRetry: zod.boolean(),
+  canRetry: zod
+    .boolean()
+    .describe(
+      "いま再試行 API を呼べるとき true（generation_needs_retry かつ生成中でない）",
+    ),
   generationInProgress: zod
     .boolean()
     .describe("Queue で生成処理が実行中のとき true"),

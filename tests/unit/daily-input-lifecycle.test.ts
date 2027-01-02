@@ -3,6 +3,7 @@ import {
   canMarkDailyInputRead,
   canSaveDailyInput,
   canUnsaveDailyInput,
+  isDailyInputTopicRetryAllowed,
   isTopicDetailInput,
 } from "@shared/daily-input-lifecycle";
 
@@ -28,5 +29,20 @@ describe("daily-input lifecycle", () => {
   it("allows unsave only from saved", () => {
     expect(canUnsaveDailyInput("saved")).toBe(true);
     expect(canUnsaveDailyInput("archived")).toBe(false);
+  });
+
+  it("allows retry only when enabled and generation_needs_retry", () => {
+    expect(
+      isDailyInputTopicRetryAllowed({
+        enabled: true,
+        generationNeedsRetry: true,
+      }),
+    ).toBe(true);
+    expect(
+      isDailyInputTopicRetryAllowed({
+        enabled: true,
+        generationNeedsRetry: false,
+      }),
+    ).toBe(false);
   });
 });

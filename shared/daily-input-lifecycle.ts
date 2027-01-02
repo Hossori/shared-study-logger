@@ -43,6 +43,14 @@ export function canUnsaveDailyInput(
   return status === "saved";
 }
 
+/** DB の `generation_needs_retry` が立っている有効トピックか（生成中かは別）。 */
+export function isDailyInputTopicRetryAllowed(input: {
+  enabled: boolean;
+  generationNeedsRetry: boolean;
+}): boolean {
+  return input.enabled && input.generationNeedsRetry;
+}
+
 /** 保存済み・アーカイブ一覧に付けるトピック名（削除済みは行が残った title をそのまま使う）。 */
 export function resolveDailyInputTopicTitle(
   topicTitle: string | null | undefined,

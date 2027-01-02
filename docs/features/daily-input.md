@@ -41,6 +41,7 @@ pnpm dev:local   # または worker テストが使う手順でマイグレー�
 
 - `src/worker/lib/dailyInputOrganization.ts` — 日次整理
 - `src/worker/lib/dailyInputGeneration.ts` — Queue 生成
+- `src/worker/lib/dailyInputRetry.ts` — 再試行の可否と enqueue
 - `src/worker/lib/dailyInputDb.ts`
 - `shared/daily-input-lifecycle.ts`
 - `migrations/0019_daily_input.sql`

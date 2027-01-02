@@ -1204,11 +1204,21 @@ describe("daily input routes and jobs", () => {
 		const afterBody = (await detailAfterFail.json()) as {
 			topic: { canRetry: boolean };
 		};
-		expect(afterBody.topic.canRetry).toBe(true);
+		expect(afterBody.topic.canRetry).toBe(false);
+
+		await clearTopicGenerationInProgress(topic.id);
+		const detailAfterClear = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}`, {
+				headers: { cookie },
+			}),
+		);
+		const clearBody = (await detailAfterClear.json()) as {
+			topic: { canRetry: boolean };
+		};
+		expect(clearBody.topic.canRetry).toBe(true);
 
 		const send = mockDailyInputQueueSend();
 		send.mockClear();
-		await clearTopicGenerationInProgress(topic.id);
 		const retryRes = await workerFetch(
 			new Request(`http://example.com/api/daily-input/topics/${topic.id}/retry`, {
 				method: "POST",
@@ -1784,9 +1794,9 @@ describe("daily input routes and jobs", () => {
 
 		await clearTopicGenerationInProgress(topic.id);
 
-		const sendBatch = vi
-			.spyOn(env.DAILY_INPUT_QUEUE, "sendBatch")
-			.mockResolvedValue(undefined as unknown as QueueSendBatchResponse);
+		const send = vi
+			.spyOn(env.DAILY_INPUT_QUEUE, "send")
+			.mockResolvedValue(undefined as unknown as QueueSendResponse);
 
 		await processDailyInputSchedule(env);
 
@@ -1796,21 +1806,28 @@ describe("daily input routes and jobs", () => {
 			.bind(expiredId)
 			.first();
 		expect(expired).toBeNull();
-		expect(sendBatch).toHaveBeenCalledOnce();
-		const batch = sendBatch.mock.calls[0]?.[0] as Array<{
-			body: { topicId: string; userId: string; jstDate: string };
-		}>;
-		expect(batch).toEqual(
-			expect.arrayContaining([
-				{
-					body: {
-						topicId: topic.id,
-						userId: SEED.testUser.id,
-						jstDate: jstToday(),
-						fromDailySchedule: true,
+		expect(send).toHaveBeenCalled();
+		const cronMessage = send.mock.calls
+			.map(
+				(call) =>
+					call[0] as {
+						topicId: string;
+						userId: string;
+						jstDate: string;
+						fromDailySchedule?: boolean;
 					},
-				},
-			]),
+			)
+			.find(
+				(body) =>
+					body.topicId === topic.id && body.fromDailySchedule === true,
+			);
+		expect(cronMessage).toEqual(
+			expect.objectContaining({
+				topicId: topic.id,
+				userId: SEED.testUser.id,
+				jstDate: jstToday(),
+				fromDailySchedule: true,
+			}),
 		);
 	});
 });

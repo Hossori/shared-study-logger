@@ -22,7 +22,7 @@
 src/worker/       # Hono: index.ts, routes/, lib/, middleware/
 src/react-app/    # app/, pages/, features/, stores/, components/, hooks/, lib/
 openapi/          # api.yaml（HTTP 契約の正本）
-shared/           # schemas.ts（ファサード）, generated/（Orval 出力）, avatars.ts, daily-input.ts, grapheme.ts
+shared/           # schemas.ts（ファサード）, generated/（Orval 出力）, avatars.ts, daily-input.ts, daily-input-lifecycle.ts, grapheme.ts
 migrations/
 public/           # sw.ts, manifest, icons/, avatars/
 ```

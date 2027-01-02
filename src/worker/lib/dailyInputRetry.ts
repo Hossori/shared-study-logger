@@ -1,6 +1,7 @@
 /**
  * デイリーインプット再試行の可否と enqueue（D1 の書き込みは generation フラグのみ）。
  */
+import { isDailyInputTopicRetryAllowed } from "@shared/daily-input-lifecycle";
 import type { DailyInputTopicRow } from "./dailyInputDb";
 import {
   getOwnedEnabledDailyInputTopic,
@@ -12,12 +13,11 @@ import {
   type DailyInputQueueMessage,
 } from "./dailyInputGeneration";
 
-export function isDailyInputTopicRetryAllowed(
-  row: DailyInputTopicRow,
-): boolean {
-  return (
-    Number(row.enabled) === 1 && Number(row.generation_needs_retry) === 1
-  );
+function topicRetryEligible(row: DailyInputTopicRow): boolean {
+  return isDailyInputTopicRetryAllowed({
+    enabled: Number(row.enabled) === 1,
+    generationNeedsRetry: Number(row.generation_needs_retry) === 1,
+  });
 }
 
 export type DailyInputRetryRejectReason =
@@ -44,7 +44,7 @@ export async function resolveDailyInputTopicRetry(
   if (isDailyInputGenerationInProgress(row)) {
     return { ok: false, reason: "generation_in_progress" };
   }
-  if (!isDailyInputTopicRetryAllowed(row)) {
+  if (!topicRetryEligible(row)) {
     return { ok: false, reason: "not_retryable" };
   }
   return { ok: true, row };
