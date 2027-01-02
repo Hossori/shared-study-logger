@@ -4,7 +4,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import ErrorMessage from "@/components/ui/ErrorMessage";
 import { Spinner } from "@/components/ui/spinner";
 import { resetMutationIfIdle } from "@/lib/resetMutationIfIdle";
+import GenerationSlotPlaceholder from "./GenerationSlotPlaceholder";
 import InputCard from "./InputCard";
+import { DAILY_INPUT_UNREAD_SET_SIZE } from "@shared/daily-input";
 import { useCallback, useEffect, useRef } from "react";
 import {
   useDailyInputTopicInputsQuery,
@@ -121,6 +123,17 @@ export default function DailyInputTopicDetail({
     );
   }
 
+  const unreadCount = inputs.filter(
+    (input) => input.status === "unread",
+  ).length;
+  const slotGenerating = waitingGeneration || retryMutation.isPending;
+  const showEmptySlots =
+    unreadCount < DAILY_INPUT_UNREAD_SET_SIZE &&
+    (slotGenerating || topic.canRetry || waitingGeneration);
+  const emptySlotCount = showEmptySlots
+    ? DAILY_INPUT_UNREAD_SET_SIZE - unreadCount
+    : 0;
+
   return (
     <div className="space-y-6">
       <div className="space-y-2">
@@ -163,7 +176,7 @@ export default function DailyInputTopicDetail({
 
       {inputsQuery.isError ? (
         <ErrorMessage>{dailyInputErrorMessage(inputsQuery.error)}</ErrorMessage>
-      ) : inputs.length === 0 ? (
+      ) : inputs.length === 0 && emptySlotCount === 0 ? (
         <p className="text-muted-foreground text-sm">
           まだ生成物がありません。生成が終わるまで少しお待ちください。
         </p>
@@ -186,6 +199,12 @@ export default function DailyInputTopicDetail({
                   ? undefined
                   : () => void saveMutation.mutateAsync(input.id)
               }
+            />
+          ))}
+          {Array.from({ length: emptySlotCount }, (_, index) => (
+            <GenerationSlotPlaceholder
+              key={`slot-${index}`}
+              generating={slotGenerating}
             />
           ))}
         </div>

@@ -47,7 +47,11 @@ export default function InputCard({
               onClick={onRead}
             >
               {pending ? <Spinner data-icon="inline-start" /> : null}
-              {showSavedLabel ? "保存済み" : readDisabled ? "既読済み" : "既読"}
+              {showSavedLabel
+                ? "保存済み"
+                : readDisabled
+                  ? "既読"
+                  : "既読にする"}
             </Button>
           ) : null}
           {onSave ? (

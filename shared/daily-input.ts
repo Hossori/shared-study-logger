@@ -12,6 +12,9 @@ export const DAILY_INPUT_TOPIC_TITLE_MAX_GRAPHEMES = 40;
 export const DAILY_INPUT_TOPIC_BODY_MIN_GRAPHEMES = 1;
 export const DAILY_INPUT_TOPIC_BODY_MAX_GRAPHEMES = 500;
 
+/** トピックごとにそろえる未読件数。 */
+export const DAILY_INPUT_UNREAD_SET_SIZE = 3;
+
 /** 生成プロンプトの題名・本文の目安（文字数）。超過してもアプリは切らない。 */
 export const DAILY_INPUT_PROMPT_TITLE_TARGET_MIN = 15;
 export const DAILY_INPUT_PROMPT_TITLE_TARGET_MAX = 30;
