@@ -174,7 +174,9 @@ export default function DailyInputTopicDetail({
         <ErrorMessage>{dailyInputErrorMessage(inputsQuery.error)}</ErrorMessage>
       ) : inputs.length === 0 && emptySlotCount === 0 ? (
         <p className="text-muted-foreground text-sm">
-          まだ生成物がありません。生成が終わるまで少しお待ちください。
+          {disabledTopic
+            ? "このトピックに表示する生成物はありません。"
+            : "まだ生成物がありません。生成が終わるまで少しお待ちください。"}
         </p>
       ) : (
         <div className="space-y-4">

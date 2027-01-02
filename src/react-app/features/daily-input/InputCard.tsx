@@ -33,7 +33,9 @@ export default function InputCard({
 }: InputCardProps) {
   const status = input.status as DailyInputLifecycleStatus;
   const showRead =
-    onRead != null && (canMarkDailyInputRead(status) || status === "read");
+    status === "read" ||
+    status === "saved" ||
+    (onRead != null && canMarkDailyInputRead(status));
   const showSave = onSave != null && canSaveDailyInput(status);
   const showUnsave = onUnsave != null && canUnsaveDailyInput(status);
 
