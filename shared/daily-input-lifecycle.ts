@@ -4,6 +4,16 @@
 export type DailyInputLifecycleStatus =
   "unread" | "read" | "archived" | "saved";
 
+/**
+ * D1 の topic 詳細セット条件（`AND` の右辺にそのまま付ける）。
+ * `isTopicDetailInput` と同義。
+ */
+export const dailyInputTopicDetailSetSql = `(
+  status = 'unread'
+  OR status = 'read'
+  OR (status = 'saved' AND topic_detail_visible = 1)
+)`;
+
 export function isTopicDetailInput(
   status: DailyInputLifecycleStatus,
   topicDetailVisible: boolean,

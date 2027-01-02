@@ -87,6 +87,7 @@ erDiagram
     string content
     int enabled "0 or 1, default 1"
     int generation_needs_retry "0 or 1, default 0"
+    int generation_in_progress "0 or 1, default 0"
     string created_at
     string updated_at
   }
@@ -131,7 +132,7 @@ erDiagram
   本文に `[表示名](https://example.com)` を埋め込むとユーザー画面でリンクになる（`[]` が空なら URL をそのまま表示。http/https のみ）。
 - セッションは D1 ではなく **Cloudflare Workers KV**（`SESSIONS` バインディング）に保存する（`session:{token}` → `{ userId, expiresAt, sessionVersion }`）。`sessionVersion` は `users.session_version` と一致しないと無効。
 - インデックス: `group_members(user_id)`、`study_records(group_id, datetime(study_datetime, '+' || COALESCE(duration_minutes, 0) || ' minutes') DESC, id DESC)`（`idx_study_records_group_sort`。終了時刻でのカーソルページネーション用）、`study_records(user_id)`、`record_reactions(record_id)`、`push_subscriptions(user_id)`、`app_notifications(enabled, created_at DESC)`、`daily_input_topics(user_id, enabled)`、`daily_inputs(user_id, status, created_at DESC)`、`daily_inputs(topic_id, status)`、`daily_inputs(status, archived_at)`。
-- `daily_input_topics` / `daily_inputs` / `daily_input_generation_locks` はログインユーザー本人向けデイリーインプット。画面の削除は `daily_input_topics.enabled = 0`。`generation_needs_retry` が 1 のときのみ再試行。`daily_inputs.status` は 4 状態。`topic_detail_visible` は詳細に出す保存済みのみ 1。06:00 整理で既読は `archived`、詳細の保存済みは `topic_detail_visible = 0`。無効化時は `saved` 以外を削除。契約は [features/daily-input.md](features/daily-input.md)。
+- `daily_input_topics` / `daily_inputs` / `daily_input_generation_locks` はログインユーザー本人向けデイリーインプット。画面の削除は `daily_input_topics.enabled = 0`。`generation_needs_retry` が 1 のとき再試行可（`generation_in_progress = 1` の間は不可）。Queue 開始で `generation_in_progress` を立て、処理完了で下ろす。`daily_inputs.status` は `unread` / `read` / `archived` / `saved`。詳細セットは未読・既読・`topic_detail_visible = 1` の保存済み。06:00 整理で既読は `archived`、詳細の保存済みは `topic_detail_visible = 0`。無効化時は `saved` 以外を削除。契約は [features/daily-input.md](features/daily-input.md)。
 - `record_reactions` は学習記録へのスタンプ。同一ユーザーが同一記録に複数種類つけられる。同一ユーザー×同一スタンプは UNIQUE。記録削除時は CASCADE で消える。安定キーと表示絵文字の対応は `shared/schemas.ts` の `REACTION_STAMP_EMOJI`。
 - スキーマを変更する場合は `migrations/` に新しい番号のマイグレーションファイルを追加すること。適用済みの migration はすべて不変とし、変更したい場合も新しい番号の migration を追加する（既存の `0001_init.sql` は本番適用済みの可能性があるため直接編集しない）。
   新規 SQL を書くときの手順（CI の静的検査より先にここを満たす）:

@@ -7,10 +7,15 @@ import type {
   DailyInputStatus,
   DailyInputTopic,
 } from "@shared/schemas";
-import { formatJstDate } from "@shared/daily-input";
+import {
+  DAILY_INPUT_MAX_ENABLED_TOPICS,
+  DAILY_INPUT_UNREAD_SET_SIZE,
+  formatJstDate,
+} from "@shared/daily-input";
+import { dailyInputTopicDetailSetSql } from "@shared/daily-input-lifecycle";
 
-export const DAILY_INPUT_ENABLED_TOPIC_LIMIT = 3;
-export const DAILY_INPUT_CURRENT_SET_TARGET = 3;
+export { DAILY_INPUT_MAX_ENABLED_TOPICS as DAILY_INPUT_ENABLED_TOPIC_LIMIT };
+export { DAILY_INPUT_UNREAD_SET_SIZE as DAILY_INPUT_CURRENT_SET_TARGET };
 export const DAILY_INPUT_ARCHIVE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 export const DAILY_INPUT_RECENT_TITLE_LIMIT = 20;
 
@@ -21,6 +26,7 @@ export interface DailyInputTopicRow {
   content: string;
   enabled: number;
   generation_needs_retry: number;
+  generation_in_progress: number;
   created_at: string;
   updated_at: string;
 }
@@ -112,11 +118,7 @@ async function countCurrentSetForTopic(
       `SELECT COUNT(*) AS count
        FROM daily_inputs
        WHERE topic_id = ?
-         AND (
-           status = 'unread'
-           OR status = 'read'
-           OR (status = 'saved' AND topic_detail_visible = 1)
-         )`,
+         AND ${dailyInputTopicDetailSetSql}`,
     )
     .bind(topicId)
     .first<{ count: number }>();
@@ -144,7 +146,7 @@ export async function getDailyInputTopicRow(
 ): Promise<DailyInputTopicRow | null> {
   return db
     .prepare(
-      `SELECT id, user_id, title, content, enabled, generation_needs_retry, created_at, updated_at
+      `SELECT id, user_id, title, content, enabled, generation_needs_retry, generation_in_progress, created_at, updated_at
        FROM daily_input_topics
        WHERE id = ?`,
     )
@@ -198,28 +200,39 @@ export async function clearDailyInputGenerationNeedsRetry(
   await setDailyInputGenerationNeedsRetry(db, topicId, false);
 }
 
-export function isDailyInputTopicRetryAllowed(row: DailyInputTopicRow): boolean {
-  return (
-    Number(row.enabled) === 1 && Number(row.generation_needs_retry) === 1
-  );
+export function isDailyInputGenerationInProgress(
+  row: DailyInputTopicRow,
+): boolean {
+  return Number(row.generation_in_progress) === 1;
 }
 
-export async function isDailyInputTopicGenerationInProgress(
+export async function setDailyInputGenerationInProgress(
   db: D1Database,
-  row: DailyInputTopicRow,
-  jstDate: string,
-): Promise<boolean> {
-  if (Number(row.enabled) !== 1) {
-    return false;
-  }
-  if (Number(row.generation_needs_retry) === 1) {
-    return false;
-  }
-  if (await hasDailyInputGenerationLock(db, row.id, jstDate)) {
-    return false;
-  }
-  const unreadCount = await countUnreadForTopic(db, row.id);
-  return unreadCount < DAILY_INPUT_CURRENT_SET_TARGET;
+  topicId: string,
+  inProgress: boolean,
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE daily_input_topics
+       SET generation_in_progress = ?, updated_at = ?
+       WHERE id = ?`,
+    )
+    .bind(inProgress ? 1 : 0, new Date().toISOString(), topicId)
+    .run();
+}
+
+export async function markDailyInputGenerationStarted(
+  db: D1Database,
+  topicId: string,
+): Promise<void> {
+  await setDailyInputGenerationInProgress(db, topicId, true);
+}
+
+export async function markDailyInputGenerationFinished(
+  db: D1Database,
+  topicId: string,
+): Promise<void> {
+  await setDailyInputGenerationInProgress(db, topicId, false);
 }
 
 export async function getTopicGenerationState(
@@ -243,10 +256,10 @@ export async function getTopicGenerationState(
     currentCount,
     unreadCount,
     lockedToday: Boolean(lock),
-    retryAllowed: row ? isDailyInputTopicRetryAllowed(row) : false,
-    generationInProgress: row
-      ? await isDailyInputTopicGenerationInProgress(db, row, jstDate)
+    retryAllowed: row
+      ? Number(row.enabled) === 1 && Number(row.generation_needs_retry) === 1
       : false,
+    generationInProgress: row ? isDailyInputGenerationInProgress(row) : false,
   };
 }
 
@@ -263,6 +276,7 @@ export function toDailyInputTopic(
     currentCount: state.currentCount,
     lockedToday: state.lockedToday,
     canRetry: state.retryAllowed,
+    generationInProgress: state.generationInProgress,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -275,7 +289,7 @@ export async function listEnabledDailyInputTopics(
 ): Promise<DailyInputTopic[]> {
   const { results } = await db
     .prepare(
-      `SELECT id, user_id, title, content, enabled, generation_needs_retry, created_at, updated_at
+      `SELECT id, user_id, title, content, enabled, generation_needs_retry, generation_in_progress, created_at, updated_at
        FROM daily_input_topics
        WHERE user_id = ? AND enabled = 1
        ORDER BY created_at ASC, id ASC`,
@@ -341,8 +355,8 @@ export async function createDailyInputTopic(
   await db
     .prepare(
       `INSERT INTO daily_input_topics
-        (id, user_id, title, content, enabled, generation_needs_retry, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 1, 0, ?, ?)`,
+        (id, user_id, title, content, enabled, generation_needs_retry, generation_in_progress, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 1, 0, 0, ?, ?)`,
     )
     .bind(input.id, input.userId, input.title, input.content, now, now)
     .run();
@@ -456,11 +470,7 @@ export async function listCurrentInputsForTopic(
       `SELECT id, user_id, topic_id, title, body, status, read_at, saved_at, archived_at, created_at
        FROM daily_inputs
        WHERE user_id = ? AND topic_id = ?
-         AND (
-           status = 'unread'
-           OR status = 'read'
-           OR (status = 'saved' AND topic_detail_visible = 1)
-         )
+         AND ${dailyInputTopicDetailSetSql}
        ORDER BY created_at ASC, id ASC`,
     )
     .bind(userId, topicId)
@@ -737,6 +747,7 @@ export async function listTopicsNeedingGeneration(
       `SELECT p.id AS topic_id, p.user_id AS user_id
        FROM daily_input_topics p
        WHERE p.enabled = 1
+         AND p.generation_in_progress = 0
          AND NOT EXISTS (
            SELECT 1 FROM daily_input_generation_locks l
            WHERE l.topic_id = p.id AND l.jst_date = ?

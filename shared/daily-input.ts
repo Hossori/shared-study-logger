@@ -12,8 +12,11 @@ export const DAILY_INPUT_TOPIC_TITLE_MAX_GRAPHEMES = 40;
 export const DAILY_INPUT_TOPIC_BODY_MIN_GRAPHEMES = 1;
 export const DAILY_INPUT_TOPIC_BODY_MAX_GRAPHEMES = 500;
 
-/** トピックごとにそろえる未読件数。 */
+/** トピックごとにそろえる未読件数（詳細セットの上限でもある）。 */
 export const DAILY_INPUT_UNREAD_SET_SIZE = 3;
+
+/** 有効トピックの人数あたり上限。 */
+export const DAILY_INPUT_MAX_ENABLED_TOPICS = 3;
 
 /** 生成プロンプトの題名・本文の目安（文字数）。超過してもアプリは切らない。 */
 export const DAILY_INPUT_PROMPT_TITLE_TARGET_MIN = 15;
@@ -93,18 +96,6 @@ export function offsetJstDate(jstDate: string, days: number): string | null {
   }
   instant.setUTCDate(instant.getUTCDate() + days);
   return formatJstDate(instant);
-}
-
-/** 当日 06:00 JST の Cron より前か（00:00〜05:59 JST）。 */
-export function isBeforeDailyCronJst(instant: Date = new Date()): boolean {
-  const hour = Number(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: DAILY_INPUT_TIME_ZONE,
-      hour: "numeric",
-      hourCycle: "h23",
-    }).format(instant),
-  );
-  return hour < 6;
 }
 
 function extractJsonCandidate(content: string): string | null {

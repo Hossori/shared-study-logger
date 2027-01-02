@@ -85,6 +85,15 @@ async function markTopicGenerationNeedsRetry(topicId: string): Promise<void> {
 		.run();
 }
 
+/** create の enqueue のみで Queue を消費しないテスト向け。 */
+async function clearTopicGenerationInProgress(topicId: string): Promise<void> {
+	await env.DB.prepare(
+		`UPDATE daily_input_topics SET generation_in_progress = 0 WHERE id = ?`,
+	)
+		.bind(topicId)
+		.run();
+}
+
 async function insertGenerationLock(topicId: string, jstDate: string): Promise<void> {
 	await env.DB.prepare(
 		`INSERT INTO daily_input_generation_locks (topic_id, jst_date, created_at)
@@ -1199,6 +1208,7 @@ describe("daily input routes and jobs", () => {
 
 		const send = mockDailyInputQueueSend();
 		send.mockClear();
+		await clearTopicGenerationInProgress(topic.id);
 		const retryRes = await workerFetch(
 			new Request(`http://example.com/api/daily-input/topics/${topic.id}/retry`, {
 				method: "POST",
@@ -1284,6 +1294,7 @@ describe("daily input routes and jobs", () => {
 		expect(blockedRetry.status).toBe(409);
 
 		await markTopicGenerationNeedsRetry(topic.id);
+		await clearTopicGenerationInProgress(topic.id);
 		const retryRes = await workerFetch(
 			new Request(`http://example.com/api/daily-input/topics/${topic.id}/retry`, {
 				method: "POST",
@@ -1505,6 +1516,28 @@ describe("daily input routes and jobs", () => {
 		expect(userContent).toContain("除外する既存題名");
 	});
 
+	it("rejects retry while generation_in_progress", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "生成中", "再試行ブロック");
+		await markTopicGenerationNeedsRetry(topic.id);
+
+		await env.DB.prepare(
+			`UPDATE daily_input_topics SET generation_in_progress = 1 WHERE id = ?`,
+		)
+			.bind(topic.id)
+			.run();
+
+		const retryRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/retry`, {
+				method: "POST",
+				headers: { cookie },
+			}),
+		);
+		expect(retryRes.status).toBe(409);
+		const body = (await retryRes.json()) as { error: string };
+		expect(body.error).toBe("generation_in_progress");
+	});
+
 	it("rejects retry when generation_needs_retry is false", async () => {
 		const { cookie } = await loginUser();
 		const topic = await createTopic(cookie, "数学", "関数");
@@ -1523,6 +1556,7 @@ describe("daily input routes and jobs", () => {
 		const topic = await createTopic(cookie, "物理", "力学");
 		const today = jstToday();
 		await markTopicGenerationNeedsRetry(topic.id);
+		await clearTopicGenerationInProgress(topic.id);
 
 		vi.useFakeTimers();
 		vi.setSystemTime(new Date(`${today}T05:30:00+09:00`));
@@ -1747,6 +1781,8 @@ describe("daily input routes and jobs", () => {
 			status: "archived",
 			archivedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
 		});
+
+		await clearTopicGenerationInProgress(topic.id);
 
 		const sendBatch = vi
 			.spyOn(env.DAILY_INPUT_QUEUE, "sendBatch")

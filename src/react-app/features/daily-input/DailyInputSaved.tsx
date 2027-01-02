@@ -15,7 +15,7 @@ import {
 } from "./api/useDailyInput";
 import { dailyInputErrorMessage } from "./dailyInputErrorMessage";
 
-export function DailyInputSavedTopicList() {
+export function DailyInputSavedList() {
   const savedQuery = useDailyInputsQuery("saved");
   const unsaveMutation = useUnsaveDailyInputMutation();
   const inputs = savedQuery.data?.inputs ?? [];

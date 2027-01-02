@@ -8,7 +8,6 @@ import {
   DAILY_INPUT_TOPIC_BODY_MAX_GRAPHEMES,
   DAILY_INPUT_TOPIC_TITLE_MAX_GRAPHEMES,
   formatJstDate,
-  isBeforeDailyCronJst,
   isGraphemeCountInRange,
   offsetJstDate,
   parseGeneratedInputItemsJson,
@@ -131,14 +130,6 @@ describe("JST helpers", () => {
     );
   });
 
-  it("detects pre-06:00 JST window", () => {
-    expect(
-      isBeforeDailyCronJst(new Date("2026-01-01T05:30:00+09:00")),
-    ).toBe(true);
-    expect(
-      isBeforeDailyCronJst(new Date("2026-01-01T06:00:00+09:00")),
-    ).toBe(false);
-  });
 });
 
 describe("parseGeneratedInputItemsJson", () => {

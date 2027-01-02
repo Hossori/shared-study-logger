@@ -8,6 +8,7 @@ CREATE TABLE daily_input_topics (
   content TEXT NOT NULL,
   enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
   generation_needs_retry INTEGER NOT NULL DEFAULT 0 CHECK (generation_needs_retry IN (0, 1)),
+  generation_in_progress INTEGER NOT NULL DEFAULT 0 CHECK (generation_in_progress IN (0, 1)),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

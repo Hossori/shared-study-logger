@@ -533,9 +533,12 @@ export const DailyInputTopic = zod.object({
   currentCount: zod
     .int()
     .min(dailyInputTopicCurrentCountMin)
-    .describe("現行セット件数（未読と未アーカイブ既読の合計）"),
+    .describe("トピック詳細セット件数（未読・既読・詳細に残る保存済み）"),
   lockedToday: zod.boolean(),
   canRetry: zod.boolean(),
+  generationInProgress: zod
+    .boolean()
+    .describe("Queue で生成処理が実行中のとき true"),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });

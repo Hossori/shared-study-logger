@@ -7,7 +7,7 @@ export function dailyInputGenerationPollIntervalMs(
 
 export type DailyInputGenerationWaitTopic = {
   lockedToday: boolean;
-  canRetry: boolean;
+  generationInProgress: boolean;
   updatedAt: string;
   currentCount: number;
 };
@@ -30,14 +30,14 @@ export function shouldEndDailyInputGenerationWait(
   if (topic.lockedToday) {
     return true;
   }
-  if (!ctx.awaitingRetryOutcome) {
-    return topic.canRetry;
-  }
-  if (!ctx.baseline) {
+  if (topic.generationInProgress) {
     return false;
   }
-  return (
-    topic.updatedAt !== ctx.baseline.updatedAt ||
-    topic.currentCount !== ctx.baseline.currentCount
-  );
+  if (ctx.awaitingRetryOutcome && ctx.baseline) {
+    return (
+      topic.updatedAt !== ctx.baseline.updatedAt ||
+      topic.currentCount !== ctx.baseline.currentCount
+    );
+  }
+  return true;
 }

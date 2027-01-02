@@ -7,6 +7,7 @@ import {
   OkResponseSchema,
   UpdateDailyInputTopicRequestSchema,
 } from "@shared/schemas";
+import { DAILY_INPUT_MAX_ENABLED_TOPICS } from "@shared/daily-input";
 import { jsonParsed, parseResourceId } from "../lib/httpSchema";
 import {
   countEnabledDailyInputTopics,
@@ -19,18 +20,16 @@ import {
   getOwnedEnabledDailyInputTopic,
   getTopicGenerationState,
   listCurrentInputsForTopic,
-  setDailyInputGenerationNeedsRetry,
   listEnabledDailyInputTopics,
-  isDailyInputTopicGenerationInProgress,
-  isDailyInputTopicRetryAllowed,
-  DAILY_INPUT_ENABLED_TOPIC_LIMIT,
   toDailyInputTopic,
   updateDailyInputTopic,
 } from "../lib/dailyInputDb";
+import { enqueueDailyInputGenerationBestEffort } from "../lib/dailyInputGeneration";
 import {
-  enqueueDailyInputGeneration,
-  enqueueDailyInputGenerationBestEffort,
-} from "../lib/dailyInputGeneration";
+  enqueueDailyInputTopicRetry,
+  markDailyInputRetryEnqueueFailed,
+  resolveDailyInputTopicRetry,
+} from "../lib/dailyInputRetry";
 import type { AuthVariables } from "../middleware/requireAuth";
 
 /**
@@ -96,7 +95,7 @@ dailyInputTopicsRoutes.post("/", async (c) => {
   }
 
   const enabledCount = await countEnabledDailyInputTopics(c.env.DB, user.id);
-  if (enabledCount >= DAILY_INPUT_ENABLED_TOPIC_LIMIT) {
+  if (enabledCount >= DAILY_INPUT_MAX_ENABLED_TOPICS) {
     return c.json({ error: "topic_limit_reached" }, 409);
   }
 
@@ -130,28 +129,26 @@ dailyInputTopicsRoutes.post("/:topicId/retry", async (c) => {
     return c.json({ error: "invalid_request" }, 400);
   }
 
-  const row = await getOwnedEnabledDailyInputTopic(c.env.DB, user.id, topicId);
-  if (!row) {
-    return c.json({ error: "not_found" }, 404);
-  }
-
-  const jstDate = currentJstDate();
-  if (await isDailyInputTopicGenerationInProgress(c.env.DB, row, jstDate)) {
-    return c.json({ error: "generation_in_progress" }, 409);
-  }
-  if (!isDailyInputTopicRetryAllowed(row)) {
+  const resolved = await resolveDailyInputTopicRetry(c.env.DB, user.id, topicId);
+  if (!resolved.ok) {
+    if (resolved.reason === "not_found") {
+      return c.json({ error: "not_found" }, 404);
+    }
+    if (resolved.reason === "generation_in_progress") {
+      return c.json({ error: "generation_in_progress" }, 409);
+    }
     return c.json({ error: "not_retryable" }, 409);
   }
 
   try {
-    await enqueueDailyInputGeneration(c.env, {
+    await enqueueDailyInputTopicRetry(c.env, {
       topicId,
       userId: user.id,
-      jstDate,
+      jstDate: currentJstDate(),
     });
   } catch (error) {
     console.error("Failed to enqueue daily input retry", error);
-    await setDailyInputGenerationNeedsRetry(c.env.DB, topicId, true);
+    await markDailyInputRetryEnqueueFailed(c.env.DB, topicId);
     return c.json({ error: "enqueue_failed" }, 503);
   }
   return jsonParsed(c, OkResponseSchema, { ok: true });

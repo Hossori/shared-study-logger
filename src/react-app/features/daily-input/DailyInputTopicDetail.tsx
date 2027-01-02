@@ -7,6 +7,11 @@ import { resetMutationIfIdle } from "@/lib/resetMutationIfIdle";
 import GenerationSlotPlaceholder from "./GenerationSlotPlaceholder";
 import InputCard from "./InputCard";
 import { DAILY_INPUT_UNREAD_SET_SIZE } from "@shared/daily-input";
+import {
+  canMarkDailyInputRead,
+  canSaveDailyInput,
+  type DailyInputLifecycleStatus,
+} from "@shared/daily-input-lifecycle";
 import { useCallback, useEffect, useRef } from "react";
 import {
   useDailyInputTopicInputsQuery,
@@ -115,7 +120,8 @@ export default function DailyInputTopicDetail({
   const unreadCount = inputs.filter(
     (input) => input.status === "unread",
   ).length;
-  const slotGenerating = waitingGeneration || retryMutation.isPending;
+  const slotGenerating =
+    topic.generationInProgress || waitingGeneration || retryMutation.isPending;
   const showEmptySlots =
     unreadCount < DAILY_INPUT_UNREAD_SET_SIZE &&
     (slotGenerating || topic.canRetry || waitingGeneration);
@@ -155,7 +161,7 @@ export default function DailyInputTopicDetail({
             type="button"
             variant="outline"
             size="sm"
-            disabled={retryMutation.isPending}
+            disabled={retryMutation.isPending || topic.generationInProgress}
             onClick={() => {
               resetMutationIfIdle(retryMutation);
               beginRetryGenerationWait(topic);
@@ -186,12 +192,14 @@ export default function DailyInputTopicDetail({
               input={input}
               pending={pendingId === input.id}
               onRead={
-                input.status === "unread" && !disabledTopic
+                !disabledTopic &&
+                canMarkDailyInputRead(input.status as DailyInputLifecycleStatus)
                   ? () => void readMutation.mutateAsync(input.id)
                   : undefined
               }
               onSave={
-                disabledTopic || input.status === "saved"
+                disabledTopic ||
+                !canSaveDailyInput(input.status as DailyInputLifecycleStatus)
                   ? undefined
                   : () => void saveMutation.mutateAsync(input.id)
               }

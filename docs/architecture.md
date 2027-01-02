@@ -9,7 +9,7 @@
                 ├─→ KV (SESSIONS)
                 ├─→ Queue(PUSH_QUEUE) ─→ queue() ─→ Web Push (VAPID)
                 ├─→ Queue(DAILY_INPUT_QUEUE) ─→ queue() ─→ Workers AI ─→ daily_inputs
-                └─→ Cron scheduled() ─→ 期限切れ既読削除 + DAILY_INPUT_QUEUE
+                └─→ Cron scheduled() ─→ 期限切れアーカイブ削除・06:00 整理 + DAILY_INPUT_QUEUE
 ```
 
 同一オリジンの Cookie 認証。Push と デイリーインプット 生成は Queue 経由で非同期。HTTP と Cron は Workers AI を直接呼ばない。`development` は AI をバインドしない。詳細は [features/daily-input.md](features/daily-input.md) と [README.md](../README.md)。HTTP の形は `openapi/api.yaml`、Zod の使い分け（UX / リクエスト / レスポンス）は [design-decisions.md](design-decisions.md) の Orval 節を参照。

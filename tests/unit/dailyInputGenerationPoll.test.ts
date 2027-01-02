@@ -6,7 +6,7 @@ import {
 
 const baseTopic = {
   lockedToday: false,
-  canRetry: false,
+  generationInProgress: true,
   updatedAt: "2026-01-01T00:00:00.000Z",
   currentCount: 0,
 };
@@ -35,7 +35,7 @@ describe("shouldEndDailyInputGenerationWait", () => {
   it("ends when locked today", () => {
     expect(
       shouldEndDailyInputGenerationWait(
-        { ...baseTopic, lockedToday: true },
+        { ...baseTopic, lockedToday: true, generationInProgress: false },
         {
           waiting: true,
           awaitingRetryOutcome: false,
@@ -45,41 +45,48 @@ describe("shouldEndDailyInputGenerationWait", () => {
     ).toBe(true);
   });
 
-  it("ends after create when generation fails before retry outcome", () => {
+  it("keeps waiting while generation is in progress", () => {
     expect(
-      shouldEndDailyInputGenerationWait(
-        { ...baseTopic, canRetry: true },
-        {
-          waiting: true,
-          awaitingRetryOutcome: false,
-          baseline: null,
-        },
-      ),
-    ).toBe(true);
-  });
-
-  it("keeps waiting after retry while canRetry stays true and topic is unchanged", () => {
-    expect(
-      shouldEndDailyInputGenerationWait(
-        { ...baseTopic, canRetry: true },
-        {
-          waiting: true,
-          awaitingRetryOutcome: true,
-          baseline: {
-            updatedAt: baseTopic.updatedAt,
-            currentCount: baseTopic.currentCount,
-          },
-        },
-      ),
+      shouldEndDailyInputGenerationWait(baseTopic, {
+        waiting: true,
+        awaitingRetryOutcome: false,
+        baseline: null,
+      }),
     ).toBe(false);
   });
 
-  it("ends after retry when topic changes without lock", () => {
+  it("ends after create when generation finishes", () => {
+    expect(
+      shouldEndDailyInputGenerationWait(
+        { ...baseTopic, generationInProgress: false },
+        {
+          waiting: true,
+          awaitingRetryOutcome: false,
+          baseline: null,
+        },
+      ),
+    ).toBe(true);
+  });
+
+  it("keeps waiting after retry while generation runs", () => {
+    expect(
+      shouldEndDailyInputGenerationWait(baseTopic, {
+        waiting: true,
+        awaitingRetryOutcome: true,
+        baseline: {
+          updatedAt: baseTopic.updatedAt,
+          currentCount: baseTopic.currentCount,
+        },
+      }),
+    ).toBe(false);
+  });
+
+  it("ends after retry when generation finishes and topic changes", () => {
     expect(
       shouldEndDailyInputGenerationWait(
         {
           ...baseTopic,
-          canRetry: true,
+          generationInProgress: false,
           currentCount: 3,
           updatedAt: "2026-01-01T01:00:00.000Z",
         },

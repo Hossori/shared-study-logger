@@ -8,10 +8,10 @@ DELETE FROM daily_input_generation_locks WHERE topic_id IN (
 DELETE FROM daily_input_topics WHERE user_id = '00000000-0000-4000-a000-000000000005';
 
 INSERT INTO daily_input_topics
-  (id, user_id, title, content, enabled, generation_needs_retry, created_at, updated_at)
+  (id, user_id, title, content, enabled, generation_needs_retry, generation_in_progress, created_at, updated_at)
 VALUES
-  ('00000000-0000-4000-a0d0-000000000001', '00000000-0000-4000-a000-000000000005', 'ブラウザ確認用', '細胞と遺伝', 1, 0, '2026-01-03T03:00:00.000Z', '2026-01-03T03:00:00.000Z'),
-  ('00000000-0000-4000-a0d0-000000000002', '00000000-0000-4000-a000-000000000005', '削除前のトピック名', '論理削除済み', 0, 0, '2026-01-03T03:00:00.000Z', '2026-01-03T03:00:00.000Z');
+  ('00000000-0000-4000-a0d0-000000000001', '00000000-0000-4000-a000-000000000005', 'ブラウザ確認用', '細胞と遺伝', 1, 0, 0, '2026-01-03T03:00:00.000Z', '2026-01-03T03:00:00.000Z'),
+  ('00000000-0000-4000-a0d0-000000000002', '00000000-0000-4000-a000-000000000005', '削除前のトピック名', '論理削除済み', 0, 0, 0, '2026-01-03T03:00:00.000Z', '2026-01-03T03:00:00.000Z');
 
 INSERT INTO daily_inputs
   (id, user_id, topic_id, title, body, status, read_at, saved_at, archived_at, topic_detail_visible, created_at)

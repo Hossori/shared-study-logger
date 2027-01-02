@@ -7,6 +7,7 @@ import {
   DAILY_INPUT_PROMPT_BODY_TARGET_MIN,
   DAILY_INPUT_PROMPT_TITLE_TARGET_MAX,
   DAILY_INPUT_PROMPT_TITLE_TARGET_MIN,
+  DAILY_INPUT_UNREAD_SET_SIZE,
   validateGeneratedInputItemsContent,
 } from "@shared/daily-input";
 import type { PushQueueMessage } from "./push";
@@ -14,8 +15,9 @@ import { processDailyInputOrganization } from "./dailyInputOrganization";
 import {
   countUnreadForTopic,
   currentJstDate,
-  DAILY_INPUT_CURRENT_SET_TARGET,
   DAILY_INPUT_RECENT_TITLE_LIMIT,
+  markDailyInputGenerationFinished,
+  markDailyInputGenerationStarted,
   getDailyInputTopicRow,
   hasDailyInputGenerationLock,
   insertDailyInputGenerationLock,
@@ -162,10 +164,11 @@ export function buildDailyInputGenerationMessages(input: {
 }
 
 export async function enqueueDailyInputGeneration(
-  env: Pick<DailyInputGenerationEnv, "DAILY_INPUT_QUEUE">,
+  env: Pick<DailyInputGenerationEnv, "DAILY_INPUT_QUEUE" | "DB">,
   message: DailyInputQueueMessage,
 ): Promise<void> {
   await env.DAILY_INPUT_QUEUE.send(message);
+  await markDailyInputGenerationStarted(env.DB, message.topicId);
 }
 
 export async function enqueueDailyInputGenerationBestEffort(
@@ -263,19 +266,23 @@ export async function processDailyInputQueueMessage(
     return "ack";
   }
 
+  if (Number(topic.generation_in_progress) === 0) {
+    await markDailyInputGenerationStarted(env.DB, topic.id);
+  }
+
   if (await hasDailyInputGenerationLock(env.DB, topic.id, message.jstDate)) {
     return "ack";
   }
 
   const unreadCount = await countUnreadForTopic(env.DB, topic.id);
 
-  if (unreadCount >= DAILY_INPUT_CURRENT_SET_TARGET) {
+  if (unreadCount >= DAILY_INPUT_UNREAD_SET_SIZE) {
     await insertDailyInputGenerationLock(env.DB, topic.id, message.jstDate);
     await clearDailyInputGenerationNeedsRetry(env.DB, topic.id);
     return "ack";
   }
 
-  const neededCount = DAILY_INPUT_CURRENT_SET_TARGET - unreadCount;
+  const neededCount = DAILY_INPUT_UNREAD_SET_SIZE - unreadCount;
   const existingInputs = await listTopicInputsForDuplicateCheck(
     env.DB,
     topic.id,
@@ -376,12 +383,18 @@ async function markDailyInputQueueFailureFinal(
   await setDailyInputGenerationNeedsRetry(env.DB, parsed.topicId, true);
 }
 
+function topicIdFromQueueBody(body: unknown): string | null {
+  const parsed = parseDailyInputQueueMessage(body);
+  return parsed?.topicId ?? null;
+}
+
 export async function processDailyInputQueueBatch(
   batch: MessageBatch<unknown>,
   env: Env,
 ): Promise<void> {
   for (const message of batch.messages) {
     let outcome: "ack" | "retry" = "retry";
+    const topicId = topicIdFromQueueBody(message.body);
     try {
       outcome = await processDailyInputQueueMessage(env, message.body);
     } catch (error) {
@@ -393,11 +406,17 @@ export async function processDailyInputQueueBatch(
       if (message.attempts > DAILY_INPUT_QUEUE_MAX_RETRIES) {
         await markDailyInputQueueFailureFinal(env, message.body);
         message.ack();
+        if (topicId) {
+          await markDailyInputGenerationFinished(env.DB, topicId);
+        }
       } else {
         message.retry();
       }
     } else {
       message.ack();
+      if (topicId) {
+        await markDailyInputGenerationFinished(env.DB, topicId);
+      }
     }
   }
 }
@@ -424,6 +443,9 @@ export async function processDailyInputSchedule(
       } satisfies DailyInputQueueMessage,
     })),
   );
+  for (const topic of topics) {
+    await markDailyInputGenerationStarted(env.DB, topic.topicId);
+  }
 }
 
 export function isDailyInputQueueName(queueName: string): boolean {
