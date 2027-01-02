@@ -88,8 +88,8 @@ export default function DailyInputTopicDetail({
 
   const inputs = inputsQuery.data?.inputs ?? [];
   const pendingId =
-    readMutation.variables ??
-    saveMutation.variables ??
+    (readMutation.isPending ? readMutation.variables : null) ??
+    (saveMutation.isPending ? saveMutation.variables : null) ??
     (retryMutation.isPending ? "retry" : null);
 
   if (topicQuery.isPending) {

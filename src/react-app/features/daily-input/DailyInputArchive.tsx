@@ -57,7 +57,9 @@ export default function DailyInputArchive() {
             <ArchiveRow
               key={input.id}
               input={input}
-              pending={saveMutation.variables === input.id}
+              pending={
+                saveMutation.isPending && saveMutation.variables === input.id
+              }
               onSave={() => void saveMutation.mutateAsync(input.id)}
             />
           ))}

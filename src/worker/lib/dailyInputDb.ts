@@ -550,18 +550,43 @@ export async function unsaveDailyInput(
   inputId: string,
   now: Date = new Date(),
 ): Promise<DailyInput | null> {
-  const archivedAt = now.toISOString();
-  const result = await db
+  const existing = await db
     .prepare(
-      `UPDATE daily_inputs
-       SET status = 'archived',
-           saved_at = NULL,
-           archived_at = ?,
-           topic_detail_visible = 0
+      `SELECT topic_detail_visible
+       FROM daily_inputs
        WHERE id = ? AND status = 'saved'`,
     )
-    .bind(archivedAt, inputId)
-    .run();
+    .bind(inputId)
+    .first<{ topic_detail_visible: number }>();
+  if (!existing) {
+    return null;
+  }
+
+  const result =
+    existing.topic_detail_visible === 1
+      ? await db
+          .prepare(
+            `UPDATE daily_inputs
+             SET status = 'read',
+                 saved_at = NULL,
+                 archived_at = NULL,
+                 topic_detail_visible = 1,
+                 read_at = COALESCE(read_at, ?)
+             WHERE id = ? AND status = 'saved'`,
+          )
+          .bind(now.toISOString(), inputId)
+          .run()
+      : await db
+          .prepare(
+            `UPDATE daily_inputs
+             SET status = 'archived',
+                 saved_at = NULL,
+                 archived_at = ?,
+                 topic_detail_visible = 0
+             WHERE id = ? AND status = 'saved'`,
+          )
+          .bind(now.toISOString(), inputId)
+          .run();
   if ((result.meta.changes ?? 0) === 0) {
     return null;
   }

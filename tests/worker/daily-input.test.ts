@@ -432,7 +432,7 @@ describe("daily input routes and jobs", () => {
 		expect(savedBody.inputs.some((row) => row.id === inputId)).toBe(true);
 	});
 
-	it("marks read, save, and unsave with a fresh archive window", async () => {
+	it("returns detail-visible saved inputs to read when unsaved", async () => {
 		const { cookie } = await loginUser();
 		const topic = await createTopic(cookie, "国語", "読解");
 		const inputId = "00000000-0000-4000-b000-000000000021";
@@ -486,9 +486,64 @@ describe("daily input routes and jobs", () => {
 				archivedAt: string | null;
 			};
 		};
-		expect(unsaveBody.input.status).toBe("archived");
+		expect(unsaveBody.input.status).toBe("read");
 		expect(unsaveBody.input.savedAt).toBeNull();
 		expect(unsaveBody.input.readAt).toBeTruthy();
+		expect(unsaveBody.input.archivedAt).toBeNull();
+
+		const archiveRes = await workerFetch(
+			new Request("http://example.com/api/daily-inputs?status=archived", {
+				headers: { cookie },
+			}),
+		);
+		const archiveBody = (await archiveRes.json()) as { inputs: Array<{ id: string }> };
+		expect(archiveBody.inputs.some((row) => row.id === inputId)).toBe(false);
+
+		const topicInputsRes = await workerFetch(
+			new Request(`http://example.com/api/daily-input/topics/${topic.id}/inputs`, {
+				headers: { cookie },
+			}),
+		);
+		const topicInputs = (await topicInputsRes.json()) as {
+			inputs: Array<{ id: string; status: string }>;
+		};
+		expect(topicInputs.inputs.some((row) => row.id === inputId && row.status === "read")).toBe(
+			true,
+		);
+	});
+
+	it("archives saved inputs that are no longer on topic detail when unsaved", async () => {
+		const { cookie } = await loginUser();
+		const topic = await createTopic(cookie, "理科", "実験");
+		const inputId = "00000000-0000-4000-b000-000000000022";
+		const savedAt = new Date().toISOString();
+		await insertInput({
+			id: inputId,
+			userId: SEED.testUser.id,
+			topicId: topic.id,
+			title: "整理後",
+			body: "詳細から外れた保存済み。",
+			status: "saved",
+			savedAt,
+			topicDetailVisible: 0,
+		});
+
+		const unsaveRes = await workerFetch(
+			new Request(`http://example.com/api/daily-inputs/${inputId}/unsave`, {
+				method: "POST",
+				headers: { cookie },
+			}),
+		);
+		expect(unsaveRes.status).toBe(200);
+		const unsaveBody = (await unsaveRes.json()) as {
+			input: {
+				status: string;
+				savedAt: string | null;
+				archivedAt: string | null;
+			};
+		};
+		expect(unsaveBody.input.status).toBe("archived");
+		expect(unsaveBody.input.savedAt).toBeNull();
 		expect(unsaveBody.input.archivedAt).toBeTruthy();
 
 		const archiveRes = await workerFetch(

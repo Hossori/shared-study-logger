@@ -57,7 +57,10 @@ export function DailyInputSavedTopicList() {
               </p>
               <InputCard
                 input={input}
-                pending={unsaveMutation.variables === input.id}
+                pending={
+                  unsaveMutation.isPending &&
+                  unsaveMutation.variables === input.id
+                }
                 onUnsave={() => void unsaveMutation.mutateAsync(input.id)}
               />
             </li>
